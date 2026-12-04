@@ -1,0 +1,9 @@
+# The pinned image with the one hunk scheduler patch of PLAN.md section 8: a request whose
+# asynchronous KV load does not fit is skipped for the step instead of ending the waiting scan.
+ARG BASE=vllm/vllm-openai:v0.32.0
+FROM ${BASE}
+COPY patches/0001-skip-unfit-loads.patch /tmp/
+RUN (command -v patch >/dev/null || (apt-get update && apt-get install -y --no-install-recommends patch)) \
+ && SITE=$(python3 -c 'import os, vllm; print(os.path.dirname(os.path.dirname(vllm.__file__)))') \
+ && patch -p1 -d "$SITE" < /tmp/0001-skip-unfit-loads.patch \
+ && python3 -c 'from vllm.v1.core.sched.scheduler import Scheduler; assert Scheduler.skips_unfit_loads'

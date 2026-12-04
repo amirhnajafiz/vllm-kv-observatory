@@ -1,0 +1,28 @@
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index 6454bc0..fb16e26 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -87,6 +87,9 @@ CLAIM_TRACE = os.environ.get("VLLM_KIRA_CLAIM_TRACE") == "1"
+ 
+ 
+ class Scheduler(SchedulerInterface):
++    # KIRA patch 0012: an async load that does not fit is skipped, not a stop.
++    skips_unfit_loads = True
++
+     def __init__(
+         self,
+         vllm_config: VllmConfig,
+@@ -1363,6 +1366,13 @@ class Scheduler(SchedulerInterface):
+                     # manager
+                     if request.has_encoder_inputs:
+                         self.encoder_cache_manager.free(request)
++                    if load_kv_async:
++                        # A load that does not fit is passed over for this
++                        # step rather than ending it: a request behind it
++                        # whose load has landed holds the blocks this one
++                        # waits for, and needs the scan to reach it to run.
++                        skip_request(request_queue)
++                        continue
+                     break
+ 
+                 # KVTransfer: the connector uses this info to determine

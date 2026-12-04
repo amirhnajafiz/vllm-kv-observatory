@@ -1,0 +1,206 @@
+# vLLM KV-cache Observatory.
+#
+#   docker compose up -d                          Prometheus, Grafana, node and tier exporters
+#   docker compose --profile gpu up -d            + vLLM with the GPU cache alone
+#   docker compose --profile offload up -d        + vLLM with the DRAM and fs tiers
+#   docker compose --profile vanilla --profile fixed up -d
+#                                                 the unpatched offload engine on 8000 and the
+#                                                 patched one (PLAN.md section 8) on 8001
+#   docker compose --profile recording up -d      a second Prometheus over a recorded run, on 9091
+#
+# The engine services share the network alias `vllm`, so Prometheus scrapes one name whichever
+# profile runs. Only one of gpu, offload and vanilla can run at a time: they share port 8000.
+
+x-vllm: &vllm
+  image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.32.0}
+  entrypoint: ["/bin/bash", "/work/vllm/serve.sh"]
+  ipc: host
+  # The DRAM tier is a shared memory mapping: at least CPU_BYTES plus 2 GiB.
+  shm_size: ${SHM_SIZE:-10g}
+  environment: &vllm-env
+    MODEL: ${MODEL:-Qwen/Qwen3-4B-Instruct-2507}
+    MAX_LEN: ${MAX_LEN:-40960}
+    GPU_BLOCKS: ${GPU_BLOCKS:-auto}
+    CPU_BYTES: ${CPU_BYTES:-6442450944}
+    GPU_MEMORY_UTILIZATION: ${GPU_MEMORY_UTILIZATION:-0.9}
+    KV_LOAD_FAILURE_POLICY: ${KV_LOAD_FAILURE_POLICY:-}
+    KV_EVENTS: ${KV_EVENTS:-0}
+    HF_TOKEN: ${HF_TOKEN:-}
+    PYTHONHASHSEED: "0"
+    VLLM_HTTP_TIMEOUT_KEEP_ALIVE: "3600"
+  volumes:
+    - ${HF_CACHE:-~/.cache/huggingface}:/root/.cache/huggingface
+    - ${DISK_DIR:-/var/lib/kvobs/kvcache}:/kvcache
+    - ./:/work:ro
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: 1
+            capabilities: [gpu]
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 600s
+  restart: "no"
+
+services:
+  vllm-gpu:
+    <<: *vllm
+    profiles: [gpu]
+    environment:
+      <<: *vllm-env
+      PROFILE: gpu
+    ports: ["8000:8000"]
+    networks:
+      default:
+        aliases: [vllm]
+
+  vllm-offload:
+    <<: *vllm
+    profiles: [offload, vanilla]
+    environment:
+      <<: *vllm-env
+      PROFILE: offload
+    ports: ["8000:8000"]
+    networks:
+      default:
+        aliases: [vllm]
+
+  # The unpatched image with vllm/patches/0001-skip-unfit-loads.patch applied.
+  vllm-fixed:
+    <<: *vllm
+    profiles: [fixed]
+    image: kvobs/vllm-fixed:v0.32.0
+    build:
+      context: ./vllm
+      dockerfile: Dockerfile.fixed
+      args:
+        BASE: ${VLLM_IMAGE:-vllm/vllm-openai:v0.32.0}
+    environment:
+      <<: *vllm-env
+      PROFILE: offload
+    volumes:
+      - ${HF_CACHE:-~/.cache/huggingface}:/root/.cache/huggingface
+      - ${DISK_DIR:-/var/lib/kvobs/kvcache}-fixed:/kvcache
+      - ./:/work:ro
+    ports: ["8001:8000"]
+
+  # One replay: `make replay FILE=...` runs it with `docker compose run --name kvobs-replay`,
+  # so Prometheus finds the workload exporter at kvobs-replay:9105 while it runs.
+  replay:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.32.0}
+    profiles: [replay]
+    entrypoint: ["/bin/bash", "/work/workloads/replay.sh"]
+    environment:
+      MODEL: ${MODEL:-Qwen/Qwen3-4B-Instruct-2507}
+      KV_BYTES_PER_TOKEN: ${KV_BYTES_PER_TOKEN:-147456}
+      PRESET: ${PRESET:-a5000}
+      HF_TOKEN: ${HF_TOKEN:-}
+      TARGET: ${TARGET:-http://vllm:8000}
+    volumes:
+      - ${HF_CACHE:-~/.cache/huggingface}:/root/.cache/huggingface
+      - ./:/work
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-admin-api
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+
+  # Serves a recorded run (make show REC=recordings/<run>) with the engine off.
+  prometheus-recording:
+    image: prom/prometheus:v3.5.0
+    profiles: [recording]
+    # The snapshot was copied out by the host user; root so the TSDB can take its lock.
+    user: root
+    command:
+      - --config.file=/etc/prometheus/recording.yml
+      - --storage.tsdb.path=/recording
+      - --storage.tsdb.retention.time=100y
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - ${REC:-./recordings/none}:/recording
+    ports: ["9091:9090"]
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_PLUGINS_PREINSTALL: yesoreyeram-infinity-datasource
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/kvobs-1-overview.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3000:3000"]
+    restart: unless-stopped
+
+  # The run results (results/*.requests.json) for dashboard 4's Infinity panels.
+  files:
+    image: python:3.12-slim
+    command: ["python", "-m", "http.server", "9107", "--directory", "/results"]
+    volumes:
+      - ./results:/results:ro
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    restart: unless-stopped
+
+  tier-exporter:
+    image: python:3.12-slim
+    command: ["python", "/work/exporters/tier_exporter.py", "--dir", "/kvcache", "--port", "9106"]
+    environment:
+      KV_BYTES_PER_TOKEN: ${KV_BYTES_PER_TOKEN:-147456}
+    volumes:
+      - ${DISK_DIR:-/var/lib/kvobs/kvcache}:/kvcache:ro
+      - ./:/work:ro
+    restart: unless-stopped
+
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:4.2.3-4.1.3-ubuntu22.04
+    profiles: [gpu, offload, vanilla, fixed]
+    cap_add: [SYS_ADMIN]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  # Optional (PLAN.md 6.6): needs KV_EVENTS=1 on the engine.
+  kv-events:
+    image: python:3.12-slim
+    profiles: [events]
+    command:
+      - bash
+      - -c
+      - pip install -q pyzmq msgpack && exec python /work/exporters/kv_events_collector.py
+        --endpoint tcp://vllm:5557 --port 9108 --out /recordings/events
+    volumes:
+      - ./:/work:ro
+      - ./recordings:/recordings
+
+volumes:
+  prometheus-data:
+  grafana-data:
