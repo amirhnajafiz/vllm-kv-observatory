@@ -1,0 +1,7 @@
+# Added by scenarios/slow_restore.sh: the engine's reads from the tier device are limited.
+services:
+  vllm-offload:
+    blkio_config:
+      device_read_bps:
+        - path: ${TIER_DEVICE}
+          rate: ${THROTTLE:-50mb}
