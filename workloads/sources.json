@@ -1,0 +1,197 @@
+{
+ "about": "Public, standard workloads. Each gives what its fields hold and no more: arrivals, lengths, prefix reuse, sessions. fetch.py brings the raw files into workloads/raw/<name>.",
+ "sources": {
+  "mooncake-conversation": {
+   "what": "Kimi production conversation requests, FAST'25 release: one hour, timestamps, lengths and remapped 512 token block hashes, so prefix reuse is the real one",
+   "kind": "production trace",
+   "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl",
+   "license": "Apache-2.0 (kvcache-ai/Mooncake)",
+   "gives": [
+    "arrivals",
+    "lengths",
+    "prefix reuse"
+   ],
+   "format": "jsonl: timestamp ms, input_length, output_length, hash_ids (512 tokens each)"
+  },
+  "mooncake-toolagent": {
+   "what": "Kimi production tool and agent requests, the same hour and format",
+   "kind": "production trace",
+   "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl",
+   "license": "Apache-2.0 (kvcache-ai/Mooncake)",
+   "gives": [
+    "arrivals",
+    "lengths",
+    "prefix reuse"
+   ],
+   "format": "jsonl as above"
+  },
+  "mooncake-synthetic": {
+   "what": "Mooncake's long context synthetic trace: fewer, much longer prompts with high reuse",
+   "kind": "synthetic trace",
+   "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/synthetic_trace.jsonl",
+   "license": "Apache-2.0 (kvcache-ai/Mooncake)",
+   "gives": [
+    "arrivals",
+    "lengths",
+    "prefix reuse"
+   ],
+   "format": "jsonl as above"
+  },
+  "azure-conv": {
+   "what": "Azure LLM inference trace 2023, conversation service: one hour of arrivals with prompt and generated token counts",
+   "kind": "production trace",
+   "url": "https://raw.githubusercontent.com/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_conv.csv",
+   "license": "CC-BY-4.0 (Azure/AzurePublicDataset)",
+   "gives": [
+    "arrivals",
+    "lengths"
+   ],
+   "format": "csv: TIMESTAMP, ContextTokens, GeneratedTokens; no prefix information, every prompt is fresh in the trace"
+  },
+  "azure-code": {
+   "what": "Azure LLM inference trace 2023, code completion service: short prompts, short outputs, a high rate",
+   "kind": "production trace",
+   "url": "https://raw.githubusercontent.com/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_code.csv",
+   "license": "CC-BY-4.0 (Azure/AzurePublicDataset)",
+   "gives": [
+    "arrivals",
+    "lengths"
+   ],
+   "format": "csv as above"
+  },
+  "burstgpt": {
+   "what": "BurstGPT v1.1: two months of a campus ChatGPT and GPT-4 service, conversation and API logs, with the request and response token counts",
+   "kind": "production trace",
+   "license": "CC-BY-4.0 (HPMLL/BurstGPT)",
+   "gives": [
+    "arrivals",
+    "lengths"
+   ],
+   "format": "csv: Timestamp s, Model, Request tokens, Response tokens, Total tokens, Log Type; no prefix information",
+   "url": "https://github.com/HPMLL/BurstGPT/releases/download/v1.1/BurstGPT_without_fails_1.csv"
+  },
+  "sharegpt": {
+   "what": "ShareGPT V3 unfiltered cleaned split: 94k real multi turn conversations, the chat workload most KV cache evaluations use (vLLM's own sharegpt dataset)",
+   "kind": "conversation corpus",
+   "url": "https://huggingface.co/datasets/anon8231489123/ShareGPT_Vicuna_unfiltered/resolve/main/ShareGPT_V3_unfiltered_cleaned_split.json",
+   "license": "Apache-2.0 (anon8231489123/ShareGPT_Vicuna_unfiltered)",
+   "gives": [
+    "lengths",
+    "sessions",
+    "prefix reuse"
+   ],
+   "format": "json: conversations of human and gpt turns; tokenised with the model's tokenizer, each turn's prompt the transcript so far, hash ids by content"
+  },
+  "swe-agent": {
+   "what": "nebius/SWE-agent-trajectories: 80k real SWE-agent runs on GitHub issues, system prompt, issue, then command and observation turns",
+   "kind": "agent trajectories",
+   "hf_id": "nebius/SWE-agent-trajectories",
+   "license": "CC-BY-4.0",
+   "gives": [
+    "lengths",
+    "sessions",
+    "prefix reuse",
+    "turns"
+   ],
+   "format": "parquet or rows API pages: trajectory = [{role, text|system_prompt}]; tokenised, the system prompt shared across runs of one model"
+  },
+  "agent-traces": {
+   "what": "Exgentic/agent-llm-traces: OpenTelemetry spans of real agent runs (Claude Code, smolagents, tool calling, OpenAI solo harnesses) on AppWorld, tau2-bench retail and telecom, SWE-bench and BrowseComp-Plus, with input and output tokens and the time of every call",
+   "kind": "agent trajectories",
+   "hf_id": "Exgentic/agent-llm-traces",
+   "license": "CDLA-Permissive-2.0",
+   "gives": [
+    "arrivals within a session",
+    "lengths",
+    "sessions",
+    "turns"
+   ],
+   "format": "parquet: spans[].attributes gen_ai.usage.input_tokens, output_tokens, start_time; prefix ids built from the growth of the input, the head shared per harness and benchmark (an approximation, said in the sidecar)"
+  },
+  "agent-traces-v2": {
+   "what": "Exgentic/agent-llm-traces-v2: 10,056 agent runs on AppWorld, SWE-bench, BrowseComp-Plus and tau2-bench, the agent's own chat calls only (no user simulator or judge), failed retries collapsed, with input and output tokens and the time of every call",
+   "kind": "agent trajectories",
+   "hf_id": "Exgentic/agent-llm-traces-v2",
+   "license": "CDLA-Permissive-2.0",
+   "gives": [
+    "arrivals within a session",
+    "lengths",
+    "sessions",
+    "turns"
+   ],
+   "format": "parquet, v1's layout: spans[].attributes gen_ai.usage.input_tokens, output_tokens, start_time; prefix ids built from the growth of the input, as for agent-traces"
+  },
+  "lmsys-chat-1m": {
+   "what": "LMSYS-Chat-1M: one million real conversations with 25 models from the Chatbot Arena, the open chat corpus after ShareGPT; gated, accept the terms on the hub and export HF_TOKEN",
+   "kind": "conversation corpus",
+   "hf_id": "lmsys/lmsys-chat-1m",
+   "hf_patterns": [
+    "data/train-00000-of-00006-*.parquet"
+   ],
+   "gated": true,
+   "license": "LMSYS-Chat-1M license (research)",
+   "gives": [
+    "lengths",
+    "sessions",
+    "turns",
+    "prefix reuse"
+   ],
+   "format": "parquet: conversation = [{role, content}]; tokenised as sharegpt is"
+  },
+  "terminal-bench-trajectories": {
+   "what": "yoonholee/terminalbench-trajectories: 52k full agent trials on Terminal-Bench 2.0 (Claude Code, Codex, Droid and other agents), each the user, agent and tool steps of one task",
+   "kind": "agent trajectories",
+   "hf_id": "yoonholee/terminalbench-trajectories",
+   "license": "Apache-2.0",
+   "gives": [
+    "lengths",
+    "sessions",
+    "turns",
+    "prefix reuse"
+   ],
+   "format": "parquet: steps = [{src: user|agent, msg, tools, obs}]; tokenised, the prompt at each agent step the transcript before it"
+  },
+  "sonnet": {
+   "what": "the sonnets file vLLM's bench client shipped until its sonnet dataset was removed: random lines make prompts that share almost nothing",
+   "kind": "text corpus",
+   "url": "https://raw.githubusercontent.com/vllm-project/vllm/v0.6.0/benchmarks/sonnet.txt",
+   "license": "Apache-2.0 (vllm-project/vllm), public domain text",
+   "gives": [
+    "lengths"
+   ],
+   "format": "text: one line of verse a line"
+  },
+  "swebench-cc-traces": {
+   "what": "semianalysisai/swebench-cc-traces-anon: Claude Code sessions on SWE-bench issues through a proxy, every model call with its time, lengths and 64 token block hashes; the tool and system prompt (about 28K tokens) is one global prefix every session shares",
+   "kind": "agent trace",
+   "url": "https://huggingface.co/datasets/semianalysisai/swebench-cc-traces-anon/resolve/main/data/train.jsonl",
+   "license": "see the hub card (semianalysisai/swebench-cc-traces-anon)",
+   "gives": [
+    "arrivals within a session",
+    "lengths",
+    "sessions",
+    "turns",
+    "prefix reuse"
+   ],
+   "format": "jsonl, one session a line: requests = [{t s, in, out, hash_ids (64 tokens, global scope), api_time, think_time}], the list fields as Python literals in strings"
+  },
+  "weka-cc-traces": {
+   "what": "semianalysisai/cc-traces-weka-with-subagents-060826 (WekaTrace v6): 391 Claude Code sessions of at least 20 main turns, with their sub agent groups, 111K model calls, 161K input tokens a call on average",
+   "kind": "agent trace",
+   "url": "https://huggingface.co/datasets/semianalysisai/cc-traces-weka-with-subagents-060826/resolve/main/traces.jsonl",
+   "license": "Apache-2.0 (semianalysisai/cc-traces-weka-with-subagents-060826)",
+   "gives": [
+    "arrivals within a session",
+    "lengths",
+    "sessions",
+    "turns",
+    "prefix reuse",
+    "sub agent fan out"
+   ],
+   "format": "jsonl, one session a line, 1.5 GB: requests = [{t s, in, out, hash_ids (64 tokens, local to the session), api_time, think_time, type s}] and sub agent groups {type subagent, t, requests [...]}"
+  }
+ },
+ "not_fetched": {
+  "lmsys-chat-1m": "gated: fetch.py needs HF_TOKEN after the terms are accepted on the hub"
+ }
+}
