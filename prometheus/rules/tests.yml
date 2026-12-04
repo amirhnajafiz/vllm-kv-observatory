@@ -1,0 +1,156 @@
+# promtool test rules prometheus/rules/tests.yml
+# Hand-written series for every alert: one series that must fire and one that must not.
+rule_files:
+  - recording.yml
+  - alerts.yml
+
+evaluation_interval: 5s
+
+tests:
+  # A queue and no token in or out: the wedge. A paused client (no queue) and a busy engine do not fire.
+  - interval: 5s
+    input_series:
+      - series: 'vllm:num_requests_waiting{job="vllm",instance="wedged",engine="0",model_name="m"}'
+        values: '5x40'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="wedged",engine="0",model_name="m"}'
+        values: '100x40'
+      - series: 'vllm:prompt_tokens_total{job="vllm",instance="wedged",engine="0",model_name="m"}'
+        values: '1000x40'
+      - series: 'vllm:num_requests_waiting{job="vllm",instance="paused",engine="0",model_name="m"}'
+        values: '0x40'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="paused",engine="0",model_name="m"}'
+        values: '100x40'
+      - series: 'vllm:prompt_tokens_total{job="vllm",instance="paused",engine="0",model_name="m"}'
+        values: '1000x40'
+      - series: 'vllm:num_requests_waiting{job="vllm",instance="busy",engine="0",model_name="m"}'
+        values: '5x40'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="busy",engine="0",model_name="m"}'
+        values: '0+50x40'
+      - series: 'vllm:prompt_tokens_total{job="vllm",instance="busy",engine="0",model_name="m"}'
+        values: '1000x40'
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: KvHeadOfLineWedge
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: KvHeadOfLineWedge
+        exp_alerts:
+          - exp_labels: {job: vllm, instance: wedged, engine: "0", model_name: m, severity: critical, problem: P1}
+            exp_annotations:
+              summary: "wedged: 5 requests waiting and no token produced for 30 s"
+              description: >
+                The scheduler's waiting scan stops at a request whose KV load does not fit, while a
+                request behind it holds the blocks. A client pause leaves no queue and does not fire this.
+
+  # Loads that landed while nothing runs.
+  - interval: 5s
+    input_series:
+      - series: 'vllm:num_requests_kv_fetch_by_stage{job="vllm",instance="a",engine="0",model_name="m",stage="completed_waiting"}'
+        values: '2x40'
+      - series: 'vllm:num_requests_running{job="vllm",instance="a",engine="0",model_name="m"}'
+        values: '0x40'
+      - series: 'vllm:num_requests_kv_fetch_by_stage{job="vllm",instance="b",engine="0",model_name="m",stage="completed_waiting"}'
+        values: '2x40'
+      - series: 'vllm:num_requests_running{job="vllm",instance="b",engine="0",model_name="m"}'
+        values: '3x40'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: KvLoadsStranded
+        exp_alerts:
+          - exp_labels:
+              {job: vllm, instance: a, engine: "0", model_name: m,
+               stage: completed_waiting, severity: critical, problem: P1}
+            exp_annotations:
+              summary: "a: 2 finished KV loads wait while nothing runs"
+
+  # Offered 93 %, achieved 9 %.
+  - interval: 5s
+    input_series:
+      - series: 'kvobs_offered_reusable_tokens_total{job="workload",instance="r",workload="weka",scope="session"}'
+        values: '0+90x100'
+      - series: 'kvobs_offered_reusable_tokens_total{job="workload",instance="r",workload="weka",scope="cross_session"}'
+        values: '0+3x100'
+      - series: 'kvobs_offered_prompt_tokens_total{job="workload",instance="r",workload="weka"}'
+        values: '0+100x100'
+      - series: 'vllm:prefix_cache_hits_total{job="vllm",instance="v",engine="0",model_name="m"}'
+        values: '0+9x100'
+      - series: 'vllm:prefix_cache_queries_total{job="vllm",instance="v",engine="0",model_name="m"}'
+        values: '0+100x100'
+    promql_expr_test:
+      - expr: kvobs:offered_reuse:ratio
+        eval_time: 2m
+        exp_samples:
+          - labels: 'kvobs:offered_reuse:ratio{workload="weka"}'
+            value: 0.93
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: KvReuseWasted
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: KvReuseWasted
+        exp_alerts:
+          - exp_labels: {severity: warning, problem: P2}
+            exp_annotations:
+              summary: "The workload offered 84% more prefix reuse than the GPU cache served"
+
+  # The fs tier restores 10 MB/s; the GPU computes 20000 tokens/s, 2949 MB/s of KV.
+  - interval: 5s
+    input_series:
+      - series: 'vllm:kv_offload_tiering_read_bytes_total{job="vllm",instance="v",engine="0",model_name="m",tier="1:fs"}'
+        values: '0+50000000x100'
+      - series: 'vllm:kv_offload_tiering_read_time_total{job="vllm",instance="v",engine="0",model_name="m",tier="1:fs"}'
+        values: '0+5x100'
+      - series: 'vllm:request_prefill_kv_computed_tokens_sum{job="vllm",instance="v",engine="0",model_name="m"}'
+        values: '0+10000x100'
+      - series: 'vllm:request_prefill_time_seconds_sum{job="vllm",instance="v",engine="0",model_name="m"}'
+        values: '0+0.5x100'
+      - series: 'kvobs_kv_bytes_per_token{job="tier",instance="t"}'
+        values: '147456x100'
+    promql_expr_test:
+      - expr: kvobs:recompute_equiv_mb_per_s
+        eval_time: 2m
+        exp_samples:
+          - labels: 'kvobs:recompute_equiv_mb_per_s{job="vllm",instance="v",engine="0",model_name="m"}'
+            value: 2949.12
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KvRestoreSlowerThanRecompute
+        exp_alerts:
+          - exp_labels: {job: vllm, instance: v, engine: "0", model_name: m, tier: "1:fs", severity: warning, problem: P3}
+            exp_annotations:
+              summary: "Tier 1:fs restores at 10 MB/s, slower than the GPU recomputes"
+
+  - interval: 5s
+    input_series:
+      - series: 'vllm:kv_offload_tiering_promotion_allocation_failures_total{job="vllm",instance="v",engine="0",model_name="m",tier="0:primary"}'
+        values: '0+1x40'
+      - series: 'vllm:kv_offload_tiering_promotion_allocation_failures_total{job="vllm",instance="v",engine="0",model_name="m",tier="1:fs"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: KvPromotionsFailing
+        exp_alerts:
+          - exp_labels: {job: vllm, instance: v, engine: "0", model_name: m, tier: "0:primary", severity: warning, problem: P5}
+            exp_annotations:
+              summary: "Tier 0:primary: promotions find no DRAM room"
+
+  # The fs tier writes twice the KV of what was computed; the DRAM tier once.
+  - interval: 5s
+    input_series:
+      - series: 'vllm:kv_offload_tiering_write_bytes_total{job="vllm",instance="v",engine="0",model_name="m",tier="1:fs"}'
+        values: '0+29491200x400'
+      - series: 'vllm:kv_offload_tiering_write_bytes_total{job="vllm",instance="v",engine="0",model_name="m",tier="0:primary"}'
+        values: '0+14745600x400'
+      - series: 'vllm:prompt_tokens_by_source_total{job="vllm",instance="v",engine="0",model_name="m",source="local_compute"}'
+        values: '0+100x400'
+      - series: 'vllm:prompt_tokens_by_source_total{job="vllm",instance="v",engine="0",model_name="m",source="local_cache_hit"}'
+        values: '0+500x400'
+      - series: 'kvobs_kv_bytes_per_token{job="tier",instance="t"}'
+        values: '147456x400'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: KvWriteAmplification
+        exp_alerts:
+          - exp_labels: {job: vllm, instance: v, engine: "0", model_name: m, tier: "1:fs", severity: warning, problem: P6}
+            exp_annotations:
+              summary: "Tier 1:fs writes 2x the KV of the tokens computed"

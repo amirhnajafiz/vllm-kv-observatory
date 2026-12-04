@@ -1,0 +1,6 @@
+# The Prometheus that serves a recorded run: no scrape, the same rules for the alert history.
+global:
+  evaluation_interval: 5s
+rule_files:
+  - rules/recording.yml
+  - rules/alerts.yml

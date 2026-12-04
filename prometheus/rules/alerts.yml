@@ -1,0 +1,46 @@
+groups:
+  - name: kvobs-alerts
+    rules:
+      - alert: KvHeadOfLineWedge
+        expr: kvobs:engine_idle_with_queue
+        for: 30s
+        labels: {severity: critical, problem: P1}
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value }} requests waiting and no token produced for 30 s"
+          description: >
+            The scheduler's waiting scan stops at a request whose KV load does not fit, while a
+            request behind it holds the blocks. A client pause leaves no queue and does not fire this.
+      - alert: KvLoadsStranded
+        expr: >
+          vllm:num_requests_kv_fetch_by_stage{stage="completed_waiting"} > 0
+          and on (job, instance, engine, model_name) vllm:num_requests_running == 0
+        for: 15s
+        labels: {severity: critical, problem: P1}
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value }} finished KV loads wait while nothing runs"
+      - alert: KvReuseWasted
+        expr: max(kvobs:offered_reuse:ratio) - max(kvobs:prefix_hit:ratio) > 0.3
+        for: 5m
+        labels: {severity: warning, problem: P2}
+        annotations:
+          summary: "The workload offered {{ $value | humanizePercentage }} more prefix reuse than the GPU cache served"
+      - alert: KvRestoreSlowerThanRecompute
+        expr: >
+          (kvobs:restore_mb_per_s < ignoring (tier) group_left () kvobs:recompute_equiv_mb_per_s)
+          and rate(vllm:kv_offload_tiering_read_bytes_total[1m]) > 0
+        for: 2m
+        labels: {severity: warning, problem: P3}
+        annotations:
+          summary: "Tier {{ $labels.tier }} restores at {{ $value | humanize }} MB/s, slower than the GPU recomputes"
+      - alert: KvPromotionsFailing
+        expr: rate(vllm:kv_offload_tiering_promotion_allocation_failures_total[1m]) > 0
+        for: 1m
+        labels: {severity: warning, problem: P5}
+        annotations:
+          summary: "Tier {{ $labels.tier }}: promotions find no DRAM room"
+      - alert: KvWriteAmplification
+        expr: kvobs:write_amplification > 1.5
+        for: 10m
+        labels: {severity: warning, problem: P6}
+        annotations:
+          summary: "Tier {{ $labels.tier }} writes {{ $value | humanize }}x the KV of the tokens computed"

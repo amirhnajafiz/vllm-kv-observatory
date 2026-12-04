@@ -1,0 +1,37 @@
+# This repository's own shorthand. The importable dashboards (kvobs-1 to kvobs-3) never use
+# these names: they carry the full expressions inline.
+groups:
+  - name: kvobs-recording
+    interval: 5s
+    rules:
+      - record: kvobs:prefix_hit:ratio
+        expr: rate(vllm:prefix_cache_hits_total[1m]) / rate(vllm:prefix_cache_queries_total[1m])
+      - record: kvobs:external_hit:ratio
+        expr: rate(vllm:external_prefix_cache_hits_total[1m]) / rate(vllm:external_prefix_cache_queries_total[1m])
+      - record: kvobs:prompt_tokens:rate
+        expr: sum by (job, instance, model_name, source) (rate(vllm:prompt_tokens_by_source_total[1m]))
+      - record: kvobs:cached_tokens:rate
+        expr: sum by (job, instance, model_name, source) (rate(vllm:prompt_tokens_cached_by_source_total[1m]))
+      - record: kvobs:restore_mb_per_s
+        expr: rate(vllm:kv_offload_tiering_read_bytes_total[1m]) / rate(vllm:kv_offload_tiering_read_time_total[1m]) / 1e6
+      - record: kvobs:prefill_tokens_per_s
+        expr: rate(vllm:request_prefill_kv_computed_tokens_sum[1m]) / rate(vllm:request_prefill_time_seconds_sum[1m])
+      # The disk rate at which restoring a token and computing it again tie.
+      - record: kvobs:recompute_equiv_mb_per_s
+        expr: kvobs:prefill_tokens_per_s * on () group_left () max(kvobs_kv_bytes_per_token) / 1e6
+      - record: kvobs:engine_idle_with_queue
+        expr: >
+          (vllm:num_requests_waiting > 0)
+          and (rate(vllm:generation_tokens_total[30s]) == 0)
+          and (rate(vllm:prompt_tokens_total[30s]) == 0)
+      - record: kvobs:write_amplification
+        expr: >
+          rate(vllm:kv_offload_tiering_write_bytes_total[5m])
+          / ignoring (tier) group_left ()
+          (sum without (source) (rate(vllm:prompt_tokens_by_source_total{source="local_compute"}[5m]))
+           * on () group_left () max(kvobs_kv_bytes_per_token))
+      # What the workload offered, from the workload exporter; summed over scope.
+      - record: kvobs:offered_reuse:ratio
+        expr: >
+          sum by (workload) (rate(kvobs_offered_reusable_tokens_total[1m]))
+          / sum by (workload) (rate(kvobs_offered_prompt_tokens_total[1m]))
