@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+workloads/raw/
+workloads/built/
+results/*
+!results/.gitkeep
+dist/
+recordings/*/
+recordings/attempts.log.tmp

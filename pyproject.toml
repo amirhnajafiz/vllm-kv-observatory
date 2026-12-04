@@ -1,0 +1,31 @@
+[project]
+name = "vllm-kv-observatory"
+version = "0.1.0"
+description = "Grafana dashboards, workloads and problem scenarios for vLLM's KV cache"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+# build.py and fetch.py; the exporters and scenario tools use the standard library only.
+workloads = ["tokenizers", "pyarrow", "huggingface_hub"]
+events = ["pyzmq", "msgpack"]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "pyyaml"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# The owner's handed-over workload code, ported as is (PLAN.md 6.3).
+"workloads/build.py" = ["E501", "B904", "B905"]
+"workloads/fetch.py" = ["E501", "B904", "B905"]
+"workloads/attributes.py" = ["E501", "B904", "B905", "B007"]
+"tests/test_dataset_build.py" = ["E501"]
