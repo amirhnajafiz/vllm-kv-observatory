@@ -1,0 +1,24 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: kvobs-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 1s
+  # A recorded run, served by the `recording` compose profile (make show REC=...).
+  - name: Recording
+    uid: kvobs-recording
+    type: prometheus
+    access: proxy
+    url: http://prometheus-recording:9090
+    jsonData:
+      timeInterval: 1s
+  # Dashboard 4's post-run panels read results/latest.requests.json through it.
+  - name: Infinity
+    uid: kvobs-infinity
+    type: yesoreyeram-infinity-datasource
+    jsonData:
+      allowedHosts: ["http://files:9107"]
