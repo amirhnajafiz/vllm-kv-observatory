@@ -1,0 +1,54 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --group dev
+      - run: uv run ruff check .
+      - run: uv run --with msgpack pytest -q
+      - name: dashboards match their generator
+        run: uv run python grafana/dashboards.py --check
+      - name: shell syntax
+        run: bash -n vllm/serve.sh workloads/replay.sh workloads/build_size.sh scenarios/*.sh
+      - name: promtool test rules
+        run: >
+          docker run --rm -v "$PWD/prometheus:/p" -w /p/rules --entrypoint promtool prom/prometheus:v3.5.0
+          test rules tests.yml
+      - name: promtool check config
+        run: >
+          docker run --rm -v "$PWD/prometheus:/etc/prometheus" --entrypoint promtool prom/prometheus:v3.5.0
+          check config /etc/prometheus/prometheus.yml
+      - name: compose file parses
+        run: cp .env.example .env && docker compose config -q
+
+  import:
+    # A clean Grafana and an empty Prometheus: every dist/ file must import without an error.
+    runs-on: ubuntu-latest
+    services:
+      prometheus:
+        image: prom/prometheus:v3.5.0
+        ports: ["9090:9090"]
+      grafana:
+        image: grafana/grafana:12.2.0
+        ports: ["3000:3000"]
+        env:
+          GF_SECURITY_ADMIN_PASSWORD: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python grafana/export.py
+      - run: python grafana/import_test.py --grafana http://127.0.0.1:3000 --prometheus http://prometheus:9090
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboards
+          path: dist/dashboards/*.json
