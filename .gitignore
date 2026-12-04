@@ -11,3 +11,6 @@ results/*
 dist/
 recordings/*/
 recordings/attempts.log.tmp
+
+# Private design notes
+PLAN.md
