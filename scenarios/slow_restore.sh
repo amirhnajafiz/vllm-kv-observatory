@@ -6,7 +6,7 @@
 #
 # Needs TIER_DEVICE (the block device under DISK_DIR) and cgroup v2 io control. Reads the page
 # cache serves are not throttled: with DROP_CACHES=1 the script drops the host's page cache
-# (sudo) between the two passes. Without root, run on a slower mount instead (PLAN.md 7).
+# (sudo) between the two passes. Without root, run on a slower mount instead (NFS, a SATA disk).
 . "$(dirname "$0")/lib.sh"
 export SIZE=mid
 : "${TIER_DEVICE:?set TIER_DEVICE in .env to the block device under DISK_DIR}"

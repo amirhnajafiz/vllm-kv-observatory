@@ -24,7 +24,7 @@ select = ["E", "F", "W", "I", "B"]
 testpaths = ["tests"]
 
 [tool.ruff.lint.per-file-ignores]
-# The owner's handed-over workload code, ported as is (PLAN.md 6.3).
+# The original workload tools, kept in their own style.
 "workloads/build.py" = ["E501", "B904", "B905"]
 "workloads/fetch.py" = ["E501", "B904", "B905"]
 "workloads/attributes.py" = ["E501", "B904", "B905", "B007"]

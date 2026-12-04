@@ -1,4 +1,4 @@
-"""The rules of PLAN.md 6.5 for the dashboards, and the metric names of dashboards and rules."""
+"""The rules the importable dashboards keep, and the metric names of dashboards and rules."""
 
 import json
 import re

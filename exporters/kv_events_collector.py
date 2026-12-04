@@ -2,7 +2,7 @@
 
     python exporters/kv_events_collector.py --endpoint tcp://vllm:5557 --port 9108 --out recordings/events
 
-OPTIONAL and UNVERIFIED (PLAN.md 6.6, 10.5): needs an engine started with KV_EVENTS=1
+OPTIONAL and UNVERIFIED (docs/verify.md): needs an engine started with KV_EVENTS=1
 (serve.sh adds `--kv-events-config`). The decoder expects the msgspec array layout of
 vllm/distributed/kv_events.py: a ZMQ multipart (topic, 8 byte sequence, payload) whose payload
 is msgpack `[ts, [event, ...], dp_rank]`, each event `["BlockStored", block_hashes,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the three workloads at one of the sizes of PLAN.md 6.3.
+# Builds the three workloads at one of three sizes: small (minutes, not saturated), mid (the live demo), big (hours).
 #   workloads/build_size.sh small|mid|big MAX_LEN [extra build.py flags]
 set -euo pipefail
 SIZE=${1:?usage: build_size.sh small|mid|big MAX_LEN}

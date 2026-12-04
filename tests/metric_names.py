@@ -3,7 +3,8 @@
     python tests/metric_names.py --diff docs/metrics_v0.32.0.txt     (make metrics)
 
 Until a scrape of the pinned image is saved at docs/metrics_v0.32.0.txt, the reference is
-PLAN.md section 3.1 (itself taken from a scrape of v0.32.0). Once the file exists the tests
+the list below (taken from a scrape of v0.32.0 serving Qwen3-4B with the DRAM and fs tiers).
+Once the file exists the tests
 check dashboards and rules against it instead.
 """
 
@@ -16,8 +17,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRAPE = os.path.join(ROOT, "docs", "metrics_v0.32.0.txt")
 TIERING = "vllm:kv_offload_tiering_"
 
-# PLAN.md 3.1, the `...` abbreviations written out. Histograms are listed by base name.
-PLAN_NAMES = {
+# Histograms are listed by base name.
+EXPECTED_NAMES = {
     "vllm:num_requests_running", "vllm:num_requests_waiting", "vllm:num_requests_waiting_by_reason",
     "vllm:num_requests_kv_fetch_by_stage", "vllm:kv_cache_usage_perc", "vllm:num_preemptions_total",
     "vllm:request_num_preemptions", "vllm:prefix_cache_queries_total", "vllm:prefix_cache_hits_total",
@@ -67,7 +68,7 @@ def scraped(path):
 
 
 def known():
-    return scraped(SCRAPE) if os.path.exists(SCRAPE) else PLAN_NAMES
+    return scraped(SCRAPE) if os.path.exists(SCRAPE) else EXPECTED_NAMES
 
 
 def names_in(text):
@@ -79,12 +80,12 @@ def main(argv=None):
     parser.add_argument("--diff", required=True, help="a saved /metrics text")
     args = parser.parse_args(argv)
     have = {name for name in scraped(args.diff) if name.startswith("vllm:")}
-    missing = sorted(PLAN_NAMES - have)
-    extra = sorted(name for name in have - PLAN_NAMES if not name.endswith("_total") or name[:-6] not in have)
-    print("# Metric names: PLAN.md 3.1 against %s\n" % os.path.relpath(args.diff, ROOT))
-    print("## In the plan, not in the scrape (%d)\n" % len(missing))
+    missing = sorted(EXPECTED_NAMES - have)
+    extra = sorted(name for name in have - EXPECTED_NAMES if not name.endswith("_total") or name[:-6] not in have)
+    print("# Metric names: tests/metric_names.py against %s\n" % os.path.relpath(args.diff, ROOT))
+    print("## Expected, not in the scrape (%d)\n" % len(missing))
     print("\n".join("- `%s`" % name for name in missing) or "none")
-    print("\n## In the scrape, not in the plan (%d)\n" % len(extra))
+    print("\n## In the scrape, not expected (%d)\n" % len(extra))
     print("\n".join("- `%s`" % name for name in extra) or "none")
     return 0
 

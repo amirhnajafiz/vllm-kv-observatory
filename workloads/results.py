@@ -4,8 +4,8 @@
 
 Reads the client's detailed result (`vllm bench serve --save-detailed`, the newest .json in
 the result dir) and joins it with the trace, row by row: the client sends the trace in file
-order and reports its per request lists in the same order (PLAN.md 10.2: verify on the
-pinned image). Writes `<result dir>/requests.json` and copies it to
+order and reports its per request lists in the same order (docs/verify.md: verify on
+the pinned image). Writes `<result dir>/requests.json` and copies it to
 `results/latest.requests.json`, a list of
 
     {"i", "arrival_s", "session", "turn", "input_length", "output_length", "ttft_s", "ok"}

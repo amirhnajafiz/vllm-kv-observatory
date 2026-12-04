@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the serve command of PLAN.md section 3.2 from the environment and execs it.
+# Builds the vLLM serve command from the environment and execs it.
 #
 #   MODEL       hub id                          MAX_LEN   context length
 #   PROFILE     gpu | offload                   GPU_BLOCKS  auto or a block count
 #   CPU_BYTES   DRAM tier size (offload)        GPU_MEMORY_UTILIZATION
 #   KV_LOAD_FAILURE_POLICY  empty, recompute or fail (only if the release has it)
-#   KV_EVENTS   1 to publish KV events on tcp://*:5557 (PLAN.md 6.6)
+#   KV_EVENTS   1 to publish KV events on tcp://*:5557 (optional, unverified)
 #   PORT        default 8000                    DRY_RUN=1 prints the command instead
 set -euo pipefail
 

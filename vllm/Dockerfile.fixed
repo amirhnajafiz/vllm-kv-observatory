@@ -1,4 +1,4 @@
-# The pinned image with the one hunk scheduler patch of PLAN.md section 8: a request whose
+# The pinned image with the one hunk scheduler patch of vllm/patches: a request whose
 # asynchronous KV load does not fit is skipped for the step instead of ending the waiting scan.
 ARG BASE=vllm/vllm-openai:v0.32.0
 FROM ${BASE}

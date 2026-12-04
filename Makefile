@@ -24,7 +24,7 @@ engine: ## start vLLM: make engine PROFILE=gpu|offload
 down: ## stop everything
 	docker compose --profile gpu --profile offload --profile fixed --profile recording --profile events down
 
-metrics: ## save the engine's /metrics to docs/ and diff the names against PLAN.md 3.1
+metrics: ## save the engine's /metrics to docs/ and diff the names against tests/metric_names.py
 	curl -fsS http://127.0.0.1:8000/metrics > docs/metrics_v0.32.0.txt
 	$(PY) tests/metric_names.py --diff docs/metrics_v0.32.0.txt | tee docs/metrics_diff.md
 
@@ -34,7 +34,7 @@ fetch: ## download the three agent traces into workloads/raw
 build: ## build the three workloads: make build SIZE=small|mid|big MAX_LEN=...
 	PYTHON="$(PY)" workloads/build_size.sh $(SIZE) $(MAX_LEN)
 
-attributes: ## the table of PLAN.md 3.3 for every built file
+attributes: ## the attribute table of every built file
 	$(PY) workloads/attributes.py workloads/built/*.trace.jsonl
 
 replay: ## replay a built file: make replay FILE=workloads/built/... [SEC_MULT=1]

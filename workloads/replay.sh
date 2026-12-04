@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Replays a built trace against a live vLLM with the client that produced the numbers of
-# PLAN.md section 3, and runs the workload exporter beside it on the same clock.
+# Replays a built trace against a live vLLM with vLLM's own bench client, and runs the workload exporter beside it on the same clock.
 #
 #   make replay FILE=workloads/built/weka-s20-l8192-t64.trace.jsonl [SEC_MULT=1] [SIZE=mid]
 #

@@ -692,7 +692,7 @@
     {
       "type": "table",
       "title": "Built file attributes",
-      "description": "The table of PLAN.md 3.3 for the file being replayed (attributes.py), published by the workload exporter at start.",
+      "description": "The attribute table of the file being replayed (attributes.py), published by the workload exporter at start.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

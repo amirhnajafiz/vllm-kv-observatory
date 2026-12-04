@@ -1,11 +1,11 @@
-# Verify first (PLAN.md section 10)
+# Verify first
 
 Nothing below has been checked yet: the repository was written on a machine without a GPU.
 Work through the list on the GPU host in step 1, and write each answer here.
 
 | # | Assumption | How to check | Answer |
 | --- | --- | --- | --- |
-| 1 | The metric names and labels of PLAN.md 3.1 exist on the pulled image | `make metrics` writes `docs/metrics_v0.32.0.txt` and `docs/metrics_diff.md`. From then on `pytest` checks dashboards and rules against the scrape, not the plan | open |
+| 1 | The metric names and labels in `tests/metric_names.py` exist on the pulled image | `make metrics` writes `docs/metrics_v0.32.0.txt` and `docs/metrics_diff.md`. From then on `pytest` checks dashboards and rules against the scrape, not the built-in list | open |
 | 2 | `vllm bench serve --dataset-name timed_trace` and `--timed-trace-chunk-hash-size`, `--timed-trace-sec-multiplier` exist | `docker compose --profile replay run --rm --entrypoint vllm replay bench serve --help \| grep timed` | open |
 | 3 | `kv_load_failure_policy` and its values | `grep -rn kv_load_failure_policy $(python -c 'import vllm,os;print(os.path.dirname(vllm.__file__))')` in the image. If present, set `KV_LOAD_FAILURE_POLICY=recompute` in `.env`. `serve.sh` puts it at the top level of `--kv-transfer-config`: move it if the release reads it elsewhere | open |
 | 4 | Whether `kv_offload_tiering_read_time_total` is wall time or summed thread time | Compare `kvobs:restore_mb_per_s` with node_exporter's read rate of the tier device during `restore_churn`. Note the result in the "Restore rate" panel description in `grafana/dashboards.py` | open |

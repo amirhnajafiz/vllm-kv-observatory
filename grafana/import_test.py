@@ -1,4 +1,4 @@
-"""Imports every dist/dashboards/*.json into a clean Grafana and fails on any error (PLAN.md 6.5).
+"""Imports every dist/dashboards/*.json into a clean Grafana and fails on any error.
 
     python grafana/import_test.py --grafana http://127.0.0.1:3000 --prometheus http://prometheus:9090
 

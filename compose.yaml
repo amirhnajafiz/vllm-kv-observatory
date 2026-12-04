@@ -5,7 +5,7 @@
 #   docker compose --profile offload up -d        + vLLM with the DRAM and fs tiers
 #   docker compose --profile vanilla --profile fixed up -d
 #                                                 the unpatched offload engine on 8000 and the
-#                                                 patched one (PLAN.md section 8) on 8001
+#                                                 patched one (vllm/patches) on 8001
 #   docker compose --profile recording up -d      a second Prometheus over a recorded run, on 9091
 #
 # The engine services share the network alias `vllm`, so Prometheus scrapes one name whichever
@@ -188,7 +188,7 @@ services:
               capabilities: [gpu]
     restart: unless-stopped
 
-  # Optional (PLAN.md 6.6): needs KV_EVENTS=1 on the engine.
+  # Optional, unverified: block-level KV events. Needs KV_EVENTS=1 on the engine.
   kv-events:
     image: python:3.12-slim
     profiles: [events]

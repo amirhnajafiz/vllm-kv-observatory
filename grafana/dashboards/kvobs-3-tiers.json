@@ -206,7 +206,7 @@
     {
       "type": "timeseries",
       "title": "Restore rate against the break-even rate",
-      "description": "Restore: bytes a tier delivers a second while it reads. Break-even: the GPU's prefill rate in KV bytes, the rate at which restoring a token and computing it again cost the same. Below the line, restoring is slower than computing: the engine waits on a disk slower than its own GPU. Whether read time is wall or summed thread time is not settled (PLAN.md 10.4). No data without offloading: start vLLM with --kv-transfer-config and the OffloadingConnector (a DRAM tier, and an fs secondary tier for disk).",
+      "description": "Restore: bytes a tier delivers a second while it reads. Break-even: the GPU's prefill rate in KV bytes, the rate at which restoring a token and computing it again cost the same. Below the line, restoring is slower than computing: the engine waits on a disk slower than its own GPU. Whether read time is wall or summed thread time is not settled yet. No data without offloading: start vLLM with --kv-transfer-config and the OffloadingConnector (a DRAM tier, and an fs secondary tier for disk).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

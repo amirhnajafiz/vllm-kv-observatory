@@ -1,4 +1,4 @@
-"""Writes grafana/dashboards/*.json, the four dashboards of PLAN.md 6.5, from one source.
+"""Writes grafana/dashboards/*.json, the four dashboards of this repository, from one source.
 
     python grafana/dashboards.py           write the files
     python grafana/dashboards.py --check   fail if a file differs from what this writes
@@ -429,7 +429,7 @@ def tiers():
                    "Restore: bytes a tier delivers a second while it reads. Break-even: the GPU's prefill rate "
                    "in KV bytes, the rate at which restoring a token and computing it again cost the same. "
                    "Below the line, restoring is slower than computing: the engine waits on a disk slower than "
-                   "its own GPU. Whether read time is wall or summed thread time is not settled (PLAN.md 10.4)."
+                   "its own GPU. Whether read time is wall or summed thread time is not settled yet."
                    + NO_OFFLOAD,
                    [(restore, "restore {{tier}}"), (break_even, "break-even (recompute)")], unit="Bps", w=24,
                    h=9, overrides=[{"matcher": {"id": "byName", "options": "break-even (recompute)"}, "properties": [
@@ -539,7 +539,7 @@ def workload():
         heatmap("Output length", "Output tokens of finished requests, from vLLM.",
                 "sum by (le) (increase(vllm:request_generation_tokens_bucket[%s]))" % RI, unit="short"),
         {"type": "table", "title": "Built file attributes",
-         "description": "The table of PLAN.md 3.3 for the file being replayed (attributes.py), published by the "
+         "description": "The attribute table of the file being replayed (attributes.py), published by the "
                         "workload exporter at start.",
          "datasource": DS, "_w": 24, "_h": 9,
          "targets": [target("kvobs_workload_attribute", "", "A", instant=True, fmt="table")],
