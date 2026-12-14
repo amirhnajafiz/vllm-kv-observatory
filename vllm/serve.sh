@@ -7,6 +7,8 @@
 #   KV_LOAD_FAILURE_POLICY  empty, recompute or fail (only if the release has it)
 #   KV_EVENTS   1 to publish KV events on tcp://*:5557 (optional, unverified)
 #   PORT        default 8000                    DRY_RUN=1 prints the command instead
+#   CLEAN_SHM   1 to remove stale DRAM tier mappings first: only where /dev/shm is this
+#               engine's own (compose sets it). Never on a host /dev/shm another engine uses.
 set -euo pipefail
 
 MODEL=${MODEL:?MODEL is not set}
@@ -33,8 +35,10 @@ case "$PROFILE" in
   offload)
     transfer=$(CPU_BYTES="$CPU_BYTES" TIER_DIR="$TIER_DIR" POLICY="${KV_LOAD_FAILURE_POLICY:-}" python3 -c '
 import json, os
+# Without spec_name the connector builds a DRAM tier alone and ignores secondary_tiers.
 config = {"kv_connector": "OffloadingConnector", "kv_role": "kv_both",
-          "kv_connector_extra_config": {"cpu_bytes_to_use": int(os.environ["CPU_BYTES"]),
+          "kv_connector_extra_config": {"spec_name": "TieringOffloadingSpec",
+              "cpu_bytes_to_use": int(os.environ["CPU_BYTES"]),
               "secondary_tiers": [{"type": "fs", "root_dir": os.environ["TIER_DIR"], "locality": "LOCAL"}]}}
 if os.environ["POLICY"]:
     config["kv_load_failure_policy"] = os.environ["POLICY"]
@@ -55,5 +59,7 @@ if [[ "${DRY_RUN:-0}" == "1" ]]; then
 fi
 
 # A killed engine leaves its DRAM tier mapping behind on older releases.
-rm -f /dev/shm/vllm_offload_*.mmap 2>/dev/null || true
+if [[ "${CLEAN_SHM:-0}" == "1" ]]; then
+  rm -f /dev/shm/vllm_offload_*.mmap 2>/dev/null || true
+fi
 exec "${args[@]}"

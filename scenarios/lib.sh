@@ -24,8 +24,8 @@ built() {  # built <weka|swe|exg> <size> [suffix]: the built file of a size, bui
   local id=$1 size=$2 suffix=${3:-} sessions turns
   case "$id-$size" in
     weka-small) sessions=5 turns=32 ;; swe-small) sessions=4 turns=16 ;; exg-small) sessions=5 turns=32 ;;
-    weka-mid) sessions=20 turns=64 ;;  swe-mid) sessions=10 turns=64 ;;  exg-mid) sessions=30 turns=64 ;;
-    weka-big) sessions=50 turns=64 ;;  swe-big) sessions=10 turns=0 ;;   exg-big) sessions=50 turns=64 ;;
+    weka-mid) sessions=20 turns=32 ;;  swe-mid) sessions=10 turns=64 ;;  exg-mid) sessions=30 turns=64 ;;
+    weka-big) sessions=50 turns=32 ;;  swe-big) sessions=10 turns=0 ;;   exg-big) sessions=50 turns=64 ;;
     *) log "no size $size for $id"; return 2 ;;
   esac
   local file="workloads/built/$id-s$sessions-l$MAX_LEN-t$turns$suffix.trace.jsonl"
@@ -113,12 +113,11 @@ record_attempt() {  # record_attempt <result>: one line a try, kept in git
     >> recordings/attempts.tsv
 }
 
-engine_down() {  # stop the engine and clear the disk tier and the DRAM tier mapping
+engine_down() {  # stop the engine and clear the disk tier; the DRAM tier goes with the container
   [[ -n "$ENGINE_SERVICE" ]] || return 0
   log "stopping $ENGINE_SERVICE and clearing the tiers"
   "${COMPOSE[@]}" --profile "$PROFILE" rm -sf "$ENGINE_SERVICE" >/dev/null || true
-  docker run --rm -v "$DISK_DIR:/kvcache" -v /dev/shm:/dev/shm busybox \
-    sh -c 'rm -rf /kvcache/* /dev/shm/vllm_offload_*.mmap' || true
+  docker run --rm -v "$DISK_DIR:/kvcache" busybox sh -c 'rm -rf /kvcache/*' || true
   ENGINE_SERVICE=""
 }
 

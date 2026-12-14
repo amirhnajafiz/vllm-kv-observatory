@@ -2,12 +2,13 @@
 
     python exporters/kv_events_collector.py --endpoint tcp://vllm:5557 --port 9108 --out recordings/events
 
-OPTIONAL and UNVERIFIED (docs/verify.md): needs an engine started with KV_EVENTS=1
-(serve.sh adds `--kv-events-config`). The decoder expects the msgspec array layout of
-vllm/distributed/kv_events.py: a ZMQ multipart (topic, 8 byte sequence, payload) whose payload
-is msgpack `[ts, [event, ...], dp_rank]`, each event `["BlockStored", block_hashes,
-parent_block_hash, token_ids, block_size, lora_id, medium]`, `["BlockRemoved", block_hashes,
-medium]` or `["AllBlocksCleared"]`. Check it against the pinned tag before trusting a panel.
+OPTIONAL: needs an engine started with KV_EVENTS=1 (serve.sh adds `--kv-events-config`).
+The layout, checked against vllm/distributed/kv_events.py of v0.32.0: a ZMQ multipart (topic,
+8 byte sequence, payload) whose payload is msgpack `[ts, [event, ...], dp_rank]` (EventBatch is
+array_like), each event a map tagged by `type`: `{"type": "BlockStored", "block_hashes",
+"parent_block_hash", "token_ids", "block_size", "lora_id", "medium", ...}`, `{"type":
+"BlockRemoved", "block_hashes", "medium", ...}` or `{"type": "AllBlocksCleared"}`. Older
+array-encoded events are read too. medium is GPU, CPU or STORAGE.
 
 Published, never one label per block or prefix:
 

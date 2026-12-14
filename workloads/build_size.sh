@@ -9,8 +9,8 @@ cd "$(dirname "$0")/.."
 PY=${PYTHON:-python3}
 case "$SIZE" in
   small) weka="--sessions 5 --turns 32";  swe="--sessions 4 --turns 16";  exg="--sessions 5 --turns 32" ;;
-  mid)   weka="--sessions 20 --turns 64"; swe="--sessions 10 --turns 64"; exg="--sessions 30 --turns 64" ;;
-  big)   weka="--sessions 50 --turns 64"; swe="--sessions 10 --turns 0";  exg="--sessions 50 --turns 64" ;;
+  mid)   weka="--sessions 20 --turns 32"; swe="--sessions 10 --turns 64"; exg="--sessions 30 --turns 64" ;;
+  big)   weka="--sessions 50 --turns 32"; swe="--sessions 10 --turns 0";  exg="--sessions 50 --turns 64" ;;
   *) echo "build_size.sh: size is small, mid or big" >&2; exit 2 ;;
 esac
 for spec in "weka $weka" "swe $swe" "exg $exg"; do

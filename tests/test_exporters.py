@@ -158,7 +158,22 @@ def test_kv_events_count_residency_restores_and_prefix_heads(tmp_path):
     assert list(tmp_path.glob("kv-events-*.jsonl.gz"))
 
 
-def test_kv_events_decode_the_msgspec_array_layout():
+def test_kv_events_decode_the_v0_32_layout_of_tagged_maps():
+    import pytest
+
+    msgpack = pytest.importorskip("msgpack")
+    payload = msgpack.packb([12.5, [
+        {"type": "BlockStored", "block_hashes": [1, 2], "parent_block_hash": None, "token_ids": [5] * 16,
+         "block_size": 16, "lora_id": None, "medium": "GPU", "lora_name": None},
+        {"type": "BlockRemoved", "block_hashes": [1], "medium": "CPU"},
+        {"type": "AllBlocksCleared"}], None])
+    ts, events = kv_events_collector.decode_batch(payload)
+    assert ts == 12.5
+    assert [kind for kind, _ in events] == ["BlockStored", "BlockRemoved", "AllBlocksCleared"]
+    assert events[0][1]["block_hashes"] == [1, 2] and events[1][1]["medium"] == "CPU"
+
+
+def test_kv_events_decode_the_older_array_layout():
     import pytest
 
     msgpack = pytest.importorskip("msgpack")

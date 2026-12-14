@@ -14,8 +14,8 @@
 x-vllm: &vllm
   image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.32.0}
   entrypoint: ["/bin/bash", "/work/vllm/serve.sh"]
-  ipc: host
-  # The DRAM tier is a shared memory mapping: at least CPU_BYTES plus 2 GiB.
+  # The DRAM tier is a shared memory mapping: at least CPU_BYTES plus 2 GiB. The container
+  # has a /dev/shm of its own (no `ipc: host`), so nothing here touches another engine's tier.
   shm_size: ${SHM_SIZE:-10g}
   environment: &vllm-env
     MODEL: ${MODEL:-Qwen/Qwen3-4B-Instruct-2507}
@@ -28,6 +28,7 @@ x-vllm: &vllm
     HF_TOKEN: ${HF_TOKEN:-}
     PYTHONHASHSEED: "0"
     VLLM_HTTP_TIMEOUT_KEEP_ALIVE: "3600"
+    CLEAN_SHM: "1"
   volumes:
     - ${HF_CACHE:-~/.cache/huggingface}:/root/.cache/huggingface
     - ${DISK_DIR:-/var/lib/kvobs/kvcache}:/kvcache
