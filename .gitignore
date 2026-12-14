@@ -12,5 +12,7 @@ dist/
 recordings/*/
 recordings/attempts.log.tmp
 
-# Private design notes
+# Private notes
 PLAN.md
+SUBMISSION.md
+submission/

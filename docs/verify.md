@@ -35,3 +35,10 @@ Found on the test host:
   does not fit, so `low_reuse` has nothing to show on the `demo` preset.
 - weka files match the reference attributes only with `--turns 32` (now in `lib.sh` and
   `build_size.sh`).
+- In the four-arm run of `docs/story.md`, `vllm:kv_offload_cpu_cache_usage_perc` stayed near 0
+  on the arm with a 16 GiB DRAM tier, although 8.7 GB of KV went through that tier and 66 GB
+  were loaded back from it. On the 1 GiB arm it sat at 100 %. What the gauge counts is not
+  settled; do not read a low value as an unused tier.
+- On the same run the disk tier restored above the break-even rate, while the earlier
+  `hol_wedge` tries restored below it. The tier directory is on a network file system and the
+  page cache probably served the reads, so neither number describes a real disk.

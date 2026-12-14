@@ -12,6 +12,13 @@ engine on one 24 GB GPU serves 9 % of them from its cache.
 Measured on vLLM v0.32.0 with `Qwen/Qwen3-4B-Instruct-2507` on one RTX A5000. Other versions
 are unverified.
 
+![The overview dashboard on a baseline run](docs/screenshots/overview-baseline.png)
+
+A smaller run that anyone can repeat is written up in `docs/story.md`. Four engines replayed
+the same 150 agent requests. The baseline computed 678K prompt tokens. With a DRAM tier under
+the GPU, or with the sessions sent in another order, the engine computed 77K. The dashboards
+show which of the four is which, and why.
+
 ## The problems
 
 | Id | Problem | Scenario |
@@ -37,8 +44,11 @@ are unverified.
 | Exporters: workload, tier, KV events (optional) | `exporters/` |
 | Alerts and their test | `prometheus/rules/alerts.yml`, `prometheus/rules/tests.yml` |
 | Problem scenarios | `scenarios/`, `make scenario-<name>` |
-| What to check first on a GPU host | `docs/verify.md` |
-| The demo | `docs/talk.md` |
+| The case study: one problem from the first red number to a fix | `docs/story.md` |
+| How to read every panel, with screenshots | `docs/dashboards.md` |
+| The talk: what to show and say, step by step | `docs/talk.md` |
+| What is verified and what is still open | `docs/verify.md` |
+| Recorded runs and how to show them | `recordings/README.md` |
 
 ## Use the dashboards on your own vLLM
 
