@@ -266,7 +266,8 @@
         "y": 4,
         "w": 8,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -338,7 +339,8 @@
         "y": 4,
         "w": 8,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -462,7 +464,8 @@
         "y": 12,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "stat",
@@ -479,7 +482,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (stat) (kvobs_session_distinct_tokens)",
+          "expr": "max by (stat) (last_over_time(kvobs_session_distinct_tokens[$__range]))",
           "legendFormat": "session {{stat}}",
           "range": false,
           "instant": true
@@ -511,9 +514,14 @@
         },
         {
           "id": "organize",
+          "filter": {
+            "id": "byRefId",
+            "options": "B"
+          },
           "options": {
             "excludeByName": {
               "Time": true,
+              "Value": true,
               "Value #B": true
             },
             "renameByName": {
@@ -617,7 +625,8 @@
         "y": 20,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "heatmap",
@@ -687,12 +696,13 @@
         "y": 20,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "table",
       "title": "Built file attributes",
-      "description": "The attribute table of the file being replayed (attributes.py), published by the workload exporter at start.",
+      "description": "The attribute table of the file being replayed (attributes.py), published by the workload exporter at start. Shows the last values in the time range, so it stays after the exporter exits.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -704,7 +714,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "kvobs_workload_attribute",
+          "expr": "last_over_time(kvobs_workload_attribute[$__range])",
           "legendFormat": "__auto",
           "range": false,
           "instant": true,
@@ -751,7 +761,7 @@
       }
     },
     {
-      "type": "trend",
+      "type": "xychart",
       "title": "Time to first token against arrival (after a run)",
       "description": "Every request of the last finished replay: its arrival on the trace clock against its time to first token, from the client's detailed result (results/latest.requests.json, written by workloads/results.py). Needs the Infinity datasource of this repository's compose.",
       "datasource": {
@@ -797,10 +807,10 @@
         "defaults": {
           "unit": "s",
           "custom": {
-            "drawStyle": "points",
-            "pointSize": 4,
-            "showPoints": "always",
-            "lineWidth": 0
+            "show": "points",
+            "pointSize": {
+              "fixed": 5
+            }
           }
         },
         "overrides": [
@@ -823,7 +833,10 @@
         ]
       },
       "options": {
-        "xField": "arrival_s",
+        "mapping": "auto",
+        "series": [
+          {}
+        ],
         "legend": {
           "showLegend": true
         },

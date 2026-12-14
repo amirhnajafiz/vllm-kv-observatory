@@ -299,7 +299,8 @@
         "y": 0,
         "w": 24,
         "h": 9
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -371,7 +372,8 @@
         "y": 9,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -465,7 +467,8 @@
         "y": 9,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -528,7 +531,8 @@
         "y": 17,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -617,8 +621,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (tier) (rate(vllm:kv_offload_tiering_promotion_allocation_failures_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval]))",
-          "legendFormat": "{{tier}}",
+          "expr": "sum(rate(vllm:kv_offload_tiering_promotion_allocation_failures_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval]))",
+          "legendFormat": "failures",
           "range": true,
           "instant": false
         }
@@ -661,12 +665,13 @@
         "y": 25,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
       "title": "Promoted against loaded",
-      "description": "Bytes promoted from the tiers into DRAM against bytes loaded from DRAM onto the GPU. Bad shape: promotion with no matching load: a landed promotion evicted before it was used. No data without offloading: start vLLM with --kv-transfer-config and the OffloadingConnector (a DRAM tier, and an fs secondary tier for disk).",
+      "description": "Bytes promoted from the tiers into DRAM against bytes loaded from DRAM onto the GPU. Bad shape: promotion with no matching load: a landed promotion evicted before it was used. The load line is vllm:kv_offload_total_bytes_total for CPU_to_GPU, which exists from the start; vllm:kv_offload_load_bytes_total appears only after a first load. No data without offloading: start vLLM with --kv-transfer-config and the OffloadingConnector (a DRAM tier, and an fs secondary tier for disk).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -689,7 +694,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(vllm:kv_offload_load_bytes_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval]))",
+          "expr": "sum(rate(vllm:kv_offload_total_bytes_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\",transfer_type=\"CPU_to_GPU\"}[$__rate_interval]))",
           "legendFormat": "loaded to GPU",
           "range": true,
           "instant": false
@@ -733,7 +738,8 @@
         "y": 25,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -895,7 +901,8 @@
             "y": 42,
             "w": 12,
             "h": 8
-          }
+          },
+          "interval": "15s"
         },
         {
           "type": "timeseries",

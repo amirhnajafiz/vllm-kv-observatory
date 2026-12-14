@@ -405,7 +405,8 @@
         "y": 8,
         "w": 24,
         "h": 5
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -610,7 +611,8 @@
         "y": 21,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "heatmap",
@@ -680,7 +682,8 @@
         "y": 21,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -741,7 +744,8 @@
         "y": 29,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -826,7 +830,8 @@
         "y": 29,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -887,7 +892,8 @@
         "y": 37,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     }
   ]
 }

@@ -218,6 +218,31 @@ def layout(items):
     return panels
 
 
+# vLLM's counters move in bursts: a rate over a few seconds is often 0, and a ratio or a
+# quantile of two such rates is NaN. A minimum interval on every panel widens
+# $__rate_interval (at least the interval plus one scrape) without assuming a scrape interval.
+MIN_INTERVAL = "15s"
+RATIO_INTERVAL = "30s"
+RATIO_MARKERS = ("histogram_quantile", ") / sum", ") / ignoring")
+
+
+def min_interval(panel):
+    """15 s for a rate, 30 s for a ratio or a quantile of rates."""
+    exprs = [target.get("expr", "") for target in panel.get("targets", [])]
+    if not any("$__rate_interval" in expr for expr in exprs):
+        return None
+    return RATIO_INTERVAL if any(marker in expr for expr in exprs for marker in RATIO_MARKERS) else MIN_INTERVAL
+
+
+def set_intervals(panels):
+    for panel in panels:
+        set_intervals(panel.get("panels") or [])
+        interval = min_interval(panel)
+        if interval:
+            panel["interval"] = interval
+    return panels
+
+
 def dashboard(uid, title, description, items, extra_vars=(), lab=False):
     return {
         "uid": uid, "title": "vLLM KV Cache / " + title, "description": description,
@@ -229,7 +254,7 @@ def dashboard(uid, title, description, items, extra_vars=(), lab=False):
                    "title": "vLLM KV Cache", "icon": "external link"}],
         "annotations": {"list": ANNOTATIONS},
         "templating": {"list": variables(extra_vars)},
-        "panels": layout(items),
+        "panels": set_intervals(layout(items)),
     }
 
 
@@ -459,13 +484,16 @@ def tiers():
                    w=12),
         timeseries("Promotion allocation failures", "Promotions that found no DRAM room, a second. Bad shape: "
                    "above 0 while the tier is read: restores are being thrown away." + NO_OFFLOAD,
-                   [("sum by (tier) (%s)" % rate("vllm:kv_offload_tiering_promotion_allocation_failures_total"),
-                     "{{tier}}")], w=12),
+                   [("sum(%s)" % rate("vllm:kv_offload_tiering_promotion_allocation_failures_total"),
+                     "failures")], w=12),
         timeseries("Promoted against loaded", "Bytes promoted from the tiers into DRAM against bytes loaded from "
                    "DRAM onto the GPU. Bad shape: promotion with no matching load: a landed promotion evicted "
-                   "before it was used." + NO_OFFLOAD,
+                   "before it was used. The load line is vllm:kv_offload_total_bytes_total for CPU_to_GPU, "
+                   "which exists from the start; vllm:kv_offload_load_bytes_total appears only after a first "
+                   "load." + NO_OFFLOAD,
                    [("sum(%s)" % rate("vllm:kv_offload_tiering_read_bytes_total"), "promoted (tier reads)"),
-                    ("sum(%s)" % rate("vllm:kv_offload_load_bytes_total"), "loaded to GPU")], unit="Bps", w=12),
+                    ("sum(%s)" % rate("vllm:kv_offload_total_bytes_total", 'transfer_type="CPU_to_GPU"'),
+                     "loaded to GPU")], unit="Bps", w=12),
         timeseries("Write amplification", "Bytes a tier wrote over the KV bytes of the tokens the GPU computed, "
                    "over 5 minutes. Near 1: each computed block is written once. Above 1: blocks already on disk "
                    "are written again." + NO_OFFLOAD,
@@ -523,13 +551,14 @@ def workload():
          "description": "What one session has sent, p50 and max, against the tokens the GPU cache holds. A session "
                         "near the cache size cannot keep its history with anyone else's.",
          "datasource": DS, "_w": 12, "_h": 8,
-         "targets": [target("max by (stat) (kvobs_session_distinct_tokens)", "session {{stat}}", "A",
-                            instant=True),
+         "targets": [target("max by (stat) (last_over_time(kvobs_session_distinct_tokens[$__range]))",
+                            "session {{stat}}", "A", instant=True),
                      target("max by (kv_cache_size_tokens) (%s)" % v("vllm:cache_config_info"), "", "B", instant=True,
                             fmt="table")],
          "transformations": [{"id": "convertFieldType", "options": {"conversions": [
              {"targetField": "kv_cache_size_tokens", "destinationType": "number"}]}},
-             {"id": "organize", "options": {"excludeByName": {"Time": True, "Value #B": True},
+             {"id": "organize", "filter": {"id": "byRefId", "options": "B"},
+              "options": {"excludeByName": {"Time": True, "Value": True, "Value #B": True},
                                             "renameByName": {"kv_cache_size_tokens": "GPU cache tokens"}}}],
          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
          "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
@@ -540,15 +569,16 @@ def workload():
                 "sum by (le) (increase(vllm:request_generation_tokens_bucket[%s]))" % RI, unit="short"),
         {"type": "table", "title": "Built file attributes",
          "description": "The attribute table of the file being replayed (attributes.py), published by the "
-                        "workload exporter at start.",
+                        "workload exporter at start. Shows the last values in the time range, so it stays "
+                        "after the exporter exits.",
          "datasource": DS, "_w": 24, "_h": 9,
-         "targets": [target("kvobs_workload_attribute", "", "A", instant=True, fmt="table")],
+         "targets": [target("last_over_time(kvobs_workload_attribute[$__range])", "", "A", instant=True, fmt="table")],
          "transformations": [{"id": "organize", "options": {
              "excludeByName": {"Time": True, "job": True, "instance": True, "__name__": True},
              "renameByName": {"Value": "value"}}}],
          "fieldConfig": {"defaults": {"decimals": 3}, "overrides": []},
          "options": {"showHeader": True, "sortBy": [{"displayName": "attribute", "desc": False}]}},
-        {"type": "trend", "title": "Time to first token against arrival (after a run)",
+        {"type": "xychart", "title": "Time to first token against arrival (after a run)",
          "description": "Every request of the last finished replay: its arrival on the trace clock against its "
                         "time to first token, from the client's detailed result (results/latest.requests.json, "
                         "written by workloads/results.py). Needs the Infinity datasource of this repository's "
@@ -560,12 +590,13 @@ def workload():
                           {"selector": "arrival_s", "text": "arrival_s", "type": "number"},
                           {"selector": "ttft_s", "text": "ttft_s", "type": "number"},
                           {"selector": "input_length", "text": "input_length", "type": "number"}]}],
-         "fieldConfig": {"defaults": {"unit": "s", "custom": {"drawStyle": "points", "pointSize": 4,
-                                                              "showPoints": "always", "lineWidth": 0}},
+         "fieldConfig": {"defaults": {"unit": "s", "custom": {"show": "points", "pointSize": {"fixed": 5}}},
                          "overrides": [{"matcher": {"id": "byName", "options": "input_length"},
                                         "properties": [{"id": "custom.hideFrom",
                                                         "value": {"viz": True, "legend": True, "tooltip": False}}]}]},
-         "options": {"xField": "arrival_s", "legend": {"showLegend": True}, "tooltip": {"mode": "single"}}},
+         # Auto mapping takes the first number column, arrival_s, as x: keep it first in the columns.
+         "options": {"mapping": "auto", "series": [{}], "legend": {"showLegend": True},
+                     "tooltip": {"mode": "single"}}},
     ]
     return dashboard("kvobs-4", "Workload (lab)",
                      "What an agent workload is: arrivals, sessions, and the reuse it offers. Needs the workload "

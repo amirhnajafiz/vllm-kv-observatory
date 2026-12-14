@@ -274,7 +274,8 @@
         "y": 1,
         "w": 8,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -346,7 +347,8 @@
         "y": 1,
         "w": 8,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -418,7 +420,8 @@
         "y": 1,
         "w": 8,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -479,7 +482,8 @@
         "y": 9,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -1061,7 +1065,8 @@
         "y": 25,
         "w": 24,
         "h": 10
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -1122,7 +1127,8 @@
         "y": 35,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "timeseries",
@@ -1183,7 +1189,8 @@
         "y": 35,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "row",
@@ -1268,7 +1275,8 @@
         "y": 44,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "30s"
     },
     {
       "type": "timeseries",
@@ -1340,7 +1348,8 @@
         "y": 44,
         "w": 12,
         "h": 8
-      }
+      },
+      "interval": "15s"
     },
     {
       "type": "row",
@@ -1413,7 +1422,8 @@
             "y": 53,
             "w": 12,
             "h": 8
-          }
+          },
+          "interval": "15s"
         },
         {
           "type": "timeseries",

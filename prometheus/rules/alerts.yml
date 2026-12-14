@@ -37,7 +37,7 @@ groups:
         for: 1m
         labels: {severity: warning, problem: P5}
         annotations:
-          summary: "Tier {{ $labels.tier }}: promotions find no DRAM room"
+          summary: "{{ $labels.instance }}: promotions from the tiers find no DRAM room"
       - alert: KvWriteAmplification
         expr: kvobs:write_amplification > 1.5
         for: 10m

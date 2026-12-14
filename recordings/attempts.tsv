@@ -1,1 +1,4 @@
 time	scenario	preset	result	recording
+2026-12-14T17:05:57Z	hol_wedge	demo (ibm2, Quadro RTX 6000, no Docker)	no wedge: 0 bytes loaded CPU to GPU in all three phases; 118 promotion allocation failures; phase 3 after restart recomputed all 134400 tokens	-
+2026-12-14T17:12:17Z	hol_wedge	demo, DRAM 4 GiB (ibm2)	no wedge: phase 2 loaded 15.5 GB back to the GPU, every resent token from the tiers; phase 3 after restart took all 134400 tokens from disk	-
+2026-12-14T17:14:17Z	hol_wedge	demo, GPU_BLOCKS 600, CONCURRENCY 8, DRAM 4 GiB (ibm2)	no wedge: queue held at 8, every phase finished; phases 2 and 3 split about 55/45 between recompute and tier loads (6.5 GB CPU to GPU)	-

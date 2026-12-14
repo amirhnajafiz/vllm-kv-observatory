@@ -79,7 +79,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff", required=True, help="a saved /metrics text")
     args = parser.parse_args(argv)
-    have = {name for name in scraped(args.diff) if name.startswith("vllm:")}
+    # `_created` series are the client library's creation timestamps, not metrics of their own.
+    have = {name for name in scraped(args.diff) if name.startswith("vllm:") and "_created" not in name}
     missing = sorted(EXPECTED_NAMES - have)
     extra = sorted(name for name in have - EXPECTED_NAMES if not name.endswith("_total") or name[:-6] not in have)
     print("# Metric names: tests/metric_names.py against %s\n" % os.path.relpath(args.diff, ROOT))

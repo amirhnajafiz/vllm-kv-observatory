@@ -122,17 +122,18 @@ tests:
 
   - interval: 5s
     input_series:
-      - series: 'vllm:kv_offload_tiering_promotion_allocation_failures_total{job="vllm",instance="v",engine="0",model_name="m",tier="0:primary"}'
+      # v0.32.0 exports this counter without a tier label.
+      - series: 'vllm:kv_offload_tiering_promotion_allocation_failures_total{job="vllm",instance="v",engine="0",model_name="m"}'
         values: '0+1x40'
-      - series: 'vllm:kv_offload_tiering_promotion_allocation_failures_total{job="vllm",instance="v",engine="0",model_name="m",tier="1:fs"}'
+      - series: 'vllm:kv_offload_tiering_promotion_allocation_failures_total{job="vllm",instance="w",engine="0",model_name="m"}'
         values: '0x40'
     alert_rule_test:
       - eval_time: 2m30s
         alertname: KvPromotionsFailing
         exp_alerts:
-          - exp_labels: {job: vllm, instance: v, engine: "0", model_name: m, tier: "0:primary", severity: warning, problem: P5}
+          - exp_labels: {job: vllm, instance: v, engine: "0", model_name: m, severity: warning, problem: P5}
             exp_annotations:
-              summary: "Tier 0:primary: promotions find no DRAM room"
+              summary: "v: promotions from the tiers find no DRAM room"
 
   # The fs tier writes twice the KV of what was computed; the DRAM tier once.
   - interval: 5s

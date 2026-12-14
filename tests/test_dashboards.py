@@ -147,3 +147,13 @@ def test_export_asks_for_the_datasource_and_turns_off_the_repo_annotations():
         enabled = {a["name"]: a["enable"] for a in found["annotations"]["list"]}
         assert enabled["Scenarios"] is False and enabled["KV alerts"] is False
         assert any(r["type"] == "datasource" and r["id"] == "prometheus" for r in found["__requires"])
+
+
+def test_every_rate_panel_has_a_minimum_interval():
+    for path in FILES:
+        for panel, _ in walk(load(path)["panels"]):
+            if any("$__rate_interval" in expr for expr in exprs(panel)):
+                assert panel.get("interval") in ("15s", "30s"), (path.name, panel["title"])
+    headline = [p for p, _ in walk(load(ROOT / "grafana" / "dashboards" / "kvobs-1-overview.json")["panels"])
+                if p["title"] == HEADLINE][0]
+    assert headline["interval"] == "30s"
