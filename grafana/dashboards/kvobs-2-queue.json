@@ -76,7 +76,7 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "enable": true,
+        "enable": false,
         "iconColor": "red",
         "step": "15s",
         "expr": "ALERTS{alertstate=\"firing\", alertname=~\"Kv.*\"}",
@@ -192,6 +192,19 @@
   },
   "panels": [
     {
+      "type": "row",
+      "title": "Stuck or busy: is the engine working while requests wait?",
+      "id": 1,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "type": "timeseries",
       "title": "Running and waiting",
       "description": "Bad shape: running at 0, waiting above 0, for longer than a step. A paused client leaves waiting at 0 too; a wedge does not.",
@@ -231,8 +244,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -242,7 +256,38 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^running/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^waiting/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -255,10 +300,10 @@
           "sort": "desc"
         }
       },
-      "id": 1,
+      "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 1,
         "w": 12,
         "h": 8
       }
@@ -292,8 +337,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "fillOpacity": 60,
+            "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -303,7 +349,38 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^capacity$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^deferred$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -316,10 +393,10 @@
           "sort": "desc"
         }
       },
-      "id": 2,
+      "id": 3,
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 1,
         "w": 12,
         "h": 8
       }
@@ -399,19 +476,32 @@
           "mode": "single"
         }
       },
-      "id": 3,
+      "id": 4,
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 9,
         "w": 24,
-        "h": 5
+        "h": 4
       },
       "interval": "15s"
     },
     {
+      "type": "row",
+      "title": "KV loads: do restored requests get scheduled?",
+      "id": 5,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "type": "timeseries",
       "title": "KV loads by stage",
-      "description": "Requests waiting for an asynchronous KV load: not started, in progress, and finished but not yet scheduled. No data without a KV connector.",
+      "description": "Requests waiting for an asynchronous KV load: not started, in progress, and finished but not yet scheduled. Bad shape: a pile in one stage that does not drain. No data without a KV connector.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -437,8 +527,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "fillOpacity": 60,
+            "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -461,10 +552,10 @@
           "sort": "desc"
         }
       },
-      "id": 4,
+      "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 14,
         "w": 12,
         "h": 8
       }
@@ -498,8 +589,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "fillOpacity": 30,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -509,7 +601,23 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -522,18 +630,31 @@
           "sort": "desc"
         }
       },
-      "id": 5,
+      "id": 7,
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 14,
         "w": 12,
         "h": 8
       }
     },
     {
+      "type": "row",
+      "title": "Latency and pressure: what does the queue cost?",
+      "id": 8,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "type": "timeseries",
       "title": "Queue time",
-      "description": "p50, p95 and p99 of the time a request waits before it is scheduled.",
+      "description": "p50, p95 and p99 of the time a request waits before it is scheduled. Bad shape: a line that only climbs: the queue never drains.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -581,8 +702,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -592,7 +714,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p50$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p95$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p99$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -605,10 +773,10 @@
           "sort": "desc"
         }
       },
-      "id": 6,
+      "id": 9,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 23,
         "w": 12,
         "h": 8
       },
@@ -676,10 +844,10 @@
           "le": 1e-09
         }
       },
-      "id": 7,
+      "id": 10,
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 23,
         "w": 12,
         "h": 8
       },
@@ -688,7 +856,7 @@
     {
       "type": "timeseries",
       "title": "Output tokens a second",
-      "description": "Flat at 0 with a queue is a stall.",
+      "description": "Tokens generated a second. Bad shape: flat at 0 with a queue is a stall.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -714,8 +882,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -738,11 +907,11 @@
           "sort": "desc"
         }
       },
-      "id": 8,
+      "id": 11,
       "gridPos": {
         "x": 0,
-        "y": 29,
-        "w": 12,
+        "y": 31,
+        "w": 8,
         "h": 8
       },
       "interval": "15s"
@@ -787,8 +956,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -824,11 +994,11 @@
           "sort": "desc"
         }
       },
-      "id": 9,
+      "id": 12,
       "gridPos": {
-        "x": 12,
-        "y": 29,
-        "w": 12,
+        "x": 8,
+        "y": 31,
+        "w": 8,
         "h": 8
       },
       "interval": "30s"
@@ -836,7 +1006,7 @@
     {
       "type": "timeseries",
       "title": "Admission rejections",
-      "description": "Requests the engine refused, a second, by reason.",
+      "description": "Requests the engine refused, a second, by reason. Bad shape: zero with a long queue: nothing limits the queue, so clients time out first.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -862,8 +1032,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -886,11 +1057,11 @@
           "sort": "desc"
         }
       },
-      "id": 10,
+      "id": 13,
       "gridPos": {
-        "x": 0,
-        "y": 37,
-        "w": 12,
+        "x": 16,
+        "y": 31,
+        "w": 8,
         "h": 8
       },
       "interval": "15s"

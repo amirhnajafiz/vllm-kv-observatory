@@ -76,7 +76,7 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "enable": true,
+        "enable": false,
         "iconColor": "red",
         "step": "15s",
         "expr": "ALERTS{alertstate=\"firing\", alertname=~\"Kv.*\"}",
@@ -193,12 +193,438 @@
   "panels": [
     {
       "type": "row",
-      "title": "Serving health",
+      "title": "At a glance: the time range in six numbers",
       "id": 1,
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Tokens served from cache",
+      "description": "The share of prompt tokens the engine did not compute: GPU prefix cache hits and KV loaded from the tiers, over the time range. Bad shape: low on a workload that resends its history. Low is fine when the workload has nothing to reuse.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(vllm:prompt_tokens_by_source_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\",source!=\"local_compute\"}[$__range])) / sum(increase(vllm:prompt_tokens_by_source_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "-",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.3
+              },
+              {
+                "color": "green",
+                "value": 0.6
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Time to first token, p50",
+      "description": "The median wait for the first token over the time range, queue included. Bad shape: seconds or more on short turns.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (increase(vllm:time_to_first_token_seconds_bucket{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__range])))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "-",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 2
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Time in the queue, p50",
+      "description": "The median wait before a request is scheduled, over the time range. Bad shape: close to the time to first token: requests wait, they are not slow to compute.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (increase(vllm:request_queue_time_seconds_bucket{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__range])))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "-",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 2
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Prefill time, p50",
+      "description": "The median prefill time of a request over the time range. Bad shape: seconds on a workload that adds a few hundred tokens a turn.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (increase(vllm:request_prefill_time_seconds_bucket{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__range])))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "-",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Longest queue",
+      "description": "The most requests waiting at once in the time range. Bad shape: far above the contexts that fit in the GPU cache.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(max_over_time(vllm:num_requests_waiting{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "-",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "KV alerts firing",
+      "description": "Alerts of this repository's rules that fire now. Stays 0 without the rules (prometheus/rules/alerts.yml). Turn on the KV alerts switch above to mark them on every panel.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(ALERTS{alertstate=\"firing\", alertname=~\"Kv.*\"}) or vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "-",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "row",
+      "title": "Serving health: how long do requests wait?",
+      "id": 8,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
         "w": 24,
         "h": 1
       },
@@ -244,8 +670,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -255,7 +682,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p50$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p95$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p99$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -268,10 +741,10 @@
           "sort": "desc"
         }
       },
-      "id": 2,
+      "id": 9,
       "gridPos": {
         "x": 0,
-        "y": 1,
+        "y": 6,
         "w": 8,
         "h": 8
       },
@@ -317,8 +790,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -328,7 +802,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p50$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p95$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p99$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -341,10 +861,10 @@
           "sort": "desc"
         }
       },
-      "id": 3,
+      "id": 10,
       "gridPos": {
         "x": 8,
-        "y": 1,
+        "y": 6,
         "w": 8,
         "h": 8
       },
@@ -390,8 +910,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -401,7 +922,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p50$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p95$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p99$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -414,10 +981,10 @@
           "sort": "desc"
         }
       },
-      "id": 4,
+      "id": 11,
       "gridPos": {
         "x": 16,
-        "y": 1,
+        "y": 6,
         "w": 8,
         "h": 8
       },
@@ -452,8 +1019,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -476,10 +1044,10 @@
           "sort": "desc"
         }
       },
-      "id": 5,
+      "id": 12,
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 14,
         "w": 12,
         "h": 8
       },
@@ -525,8 +1093,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -536,7 +1105,38 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^running/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^waiting/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -549,22 +1149,22 @@
           "sort": "desc"
         }
       },
-      "id": 6,
+      "id": 13,
       "gridPos": {
         "x": 12,
-        "y": 9,
+        "y": 14,
         "w": 12,
         "h": 8
       }
     },
     {
       "type": "row",
-      "title": "Capacity",
-      "id": 7,
+      "title": "Capacity: how much history fits?",
+      "id": 14,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 22,
         "w": 24,
         "h": 1
       },
@@ -629,10 +1229,10 @@
         "textMode": "value",
         "justifyMode": "center"
       },
-      "id": 8,
+      "id": 15,
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 23,
         "w": 4,
         "h": 6
       }
@@ -696,10 +1296,10 @@
         "textMode": "value",
         "justifyMode": "center"
       },
-      "id": 9,
+      "id": 16,
       "gridPos": {
         "x": 4,
-        "y": 18,
+        "y": 23,
         "w": 4,
         "h": 6
       }
@@ -763,10 +1363,10 @@
         "textMode": "value",
         "justifyMode": "center"
       },
-      "id": 10,
+      "id": 17,
       "gridPos": {
         "x": 8,
-        "y": 18,
+        "y": 23,
         "w": 4,
         "h": 6
       }
@@ -800,8 +1400,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "fillOpacity": 20,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -826,10 +1427,10 @@
           "sort": "desc"
         }
       },
-      "id": 11,
+      "id": 18,
       "gridPos": {
         "x": 12,
-        "y": 18,
+        "y": 23,
         "w": 6,
         "h": 6
       }
@@ -863,8 +1464,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "fillOpacity": 20,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -889,22 +1491,22 @@
           "sort": "desc"
         }
       },
-      "id": 12,
+      "id": 19,
       "gridPos": {
         "x": 18,
-        "y": 18,
+        "y": 23,
         "w": 6,
         "h": 6
       }
     },
     {
       "type": "row",
-      "title": "Reuse",
-      "id": 13,
+      "title": "Reuse: is the history reused or computed again?",
+      "id": 20,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 29,
         "w": 24,
         "h": 1
       },
@@ -913,7 +1515,7 @@
     {
       "type": "timeseries",
       "title": "Reuse offered against achieved",
-      "description": "Achieved (solid): the share of prompt tokens the GPU prefix cache served, and the share of the rest the offloading tiers served. These come from vLLM alone.\n\nOffered (dashed): the share of prompt tokens whose prefix an earlier request had already sent, the hit rate of a prefix cache with no size limit. vLLM cannot know it; it needs the workload exporter of https://github.com/amirhnajafiz/vllm-kv-observatory, and without it the panel has no offered line.\n\nHow to read it: the shaded gap is work the engine did again. A wide gap on an agent workload (weka: 93 % offered, 9 % achieved) means the cache was evicted before the history was reused. Offered and achieved close together and both low means the workload has nothing to reuse.",
+      "description": "Achieved (solid green): the share of prompt tokens the engine did not compute, because the GPU prefix cache or an offloading tier served them. The blue line is the part of it that came from the tiers. Both come from vLLM alone.\n\nOffered (dashed): the share of prompt tokens whose prefix an earlier request had already sent, the hit rate of a prefix cache with no size limit. vLLM cannot know it; it needs the workload exporter of https://github.com/amirhnajafiz/vllm-kv-observatory, and without it the panel has no offered line.\n\nHow to read it: the shaded gap is work the engine did again. A wide gap on an agent workload (weka: 93 % offered, 9 % achieved) means the cache was evicted before the history was reused. Offered and achieved close together and both low means the workload has nothing to reuse.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -925,8 +1527,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(vllm:prefix_cache_hits_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval])) / sum(rate(vllm:prefix_cache_queries_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval]))",
-          "legendFormat": "achieved: GPU prefix cache",
+          "expr": "sum(rate(vllm:prompt_tokens_by_source_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\",source!=\"local_compute\"}[$__rate_interval])) / sum(rate(vllm:prompt_tokens_by_source_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval]))",
+          "legendFormat": "achieved: all caches",
           "range": true,
           "instant": false
         },
@@ -936,8 +1538,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(vllm:external_prefix_cache_hits_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval])) / sum(rate(vllm:external_prefix_cache_queries_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval]))",
-          "legendFormat": "achieved: offload tiers",
+          "expr": "sum(rate(vllm:prompt_tokens_by_source_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\",source=\"external_kv_transfer\"}[$__rate_interval])) / sum(rate(vllm:prompt_tokens_by_source_total{job=~\"$job\",instance=~\"$instance\",model_name=~\"$model_name\"}[$__rate_interval]))",
+          "legendFormat": "of which: offload tiers",
           "range": true,
           "instant": false
         },
@@ -961,8 +1563,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "fillOpacity": 0,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -992,16 +1595,16 @@
                 }
               },
               {
-                "id": "custom.lineWidth",
-                "value": 2
-              },
-              {
                 "id": "custom.fillBelowTo",
-                "value": "achieved: GPU prefix cache"
+                "value": "achieved: all caches"
               },
               {
                 "id": "custom.fillOpacity",
                 "value": 25
+              },
+              {
+                "id": "custom.gradientMode",
+                "value": "none"
               },
               {
                 "id": "color",
@@ -1015,12 +1618,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "achieved: GPU prefix cache"
+              "options": "achieved: all caches"
             },
             "properties": [
               {
                 "id": "custom.lineWidth",
-                "value": 2
+                "value": 3
               },
               {
                 "id": "color",
@@ -1034,9 +1637,13 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "achieved: offload tiers"
+              "options": "of which: offload tiers"
             },
             "properties": [
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
               {
                 "id": "color",
                 "value": {
@@ -1059,10 +1666,10 @@
           "sort": "desc"
         }
       },
-      "id": 14,
+      "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 30,
         "w": 24,
         "h": 10
       },
@@ -1097,8 +1704,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "fillOpacity": 60,
+            "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -1108,7 +1716,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^local_compute$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^local_cache_hit$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^external_kv_transfer$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1121,10 +1775,10 @@
           "sort": "desc"
         }
       },
-      "id": 15,
+      "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -1159,8 +1813,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "fillOpacity": 60,
+            "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -1170,7 +1825,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^device$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^host$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^disk$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1183,10 +1884,10 @@
           "sort": "desc"
         }
       },
-      "id": 16,
+      "id": 23,
       "gridPos": {
         "x": 12,
-        "y": 35,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -1194,12 +1895,12 @@
     },
     {
       "type": "row",
-      "title": "Cost",
-      "id": 17,
+      "title": "Cost: what does a miss cost?",
+      "id": 24,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 48,
         "w": 24,
         "h": 1
       },
@@ -1245,8 +1946,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -1256,7 +1958,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p50$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p95$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^p99$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1269,10 +2017,10 @@
           "sort": "desc"
         }
       },
-      "id": 18,
+      "id": 25,
       "gridPos": {
         "x": 0,
-        "y": 44,
+        "y": 49,
         "w": 12,
         "h": 8
       },
@@ -1318,8 +2066,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -1329,7 +2078,38 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^computed$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^arrived$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1342,10 +2122,10 @@
           "sort": "desc"
         }
       },
-      "id": 19,
+      "id": 26,
       "gridPos": {
         "x": 12,
-        "y": 44,
+        "y": 49,
         "w": 12,
         "h": 8
       },
@@ -1354,11 +2134,11 @@
     {
       "type": "row",
       "title": "Lab: needs the workload exporter",
-      "id": 20,
+      "id": 27,
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 57,
         "w": 24,
         "h": 1
       },
@@ -1392,8 +2172,9 @@
               },
               "custom": {
                 "drawStyle": "line",
-                "lineWidth": 1,
-                "fillOpacity": 0,
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "gradientMode": "opacity",
                 "showPoints": "never",
                 "spanNulls": false,
                 "axisSoftMin": 0,
@@ -1416,10 +2197,10 @@
               "sort": "desc"
             }
           },
-          "id": 21,
+          "id": 28,
           "gridPos": {
             "x": 0,
-            "y": 53,
+            "y": 58,
             "w": 12,
             "h": 8
           },
@@ -1465,8 +2246,9 @@
               },
               "custom": {
                 "drawStyle": "line",
-                "lineWidth": 1,
-                "fillOpacity": 0,
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "gradientMode": "opacity",
                 "showPoints": "never",
                 "spanNulls": false,
                 "axisSoftMin": 0,
@@ -1506,10 +2288,10 @@
               "sort": "desc"
             }
           },
-          "id": 22,
+          "id": 29,
           "gridPos": {
             "x": 12,
-            "y": 53,
+            "y": 58,
             "w": 12,
             "h": 8
           }

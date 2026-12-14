@@ -96,12 +96,12 @@ def test_every_panel_says_what_a_bad_shape_looks_like():
 def test_the_headline_panel_is_the_first_of_the_reuse_row_and_fills_the_gap():
     panels = load(ROOT / "grafana" / "dashboards" / "kvobs-1-overview.json")["panels"]
     titles = [panel["title"] for panel in panels]
-    reuse = titles.index("Reuse")
+    reuse = next(i for i, title in enumerate(titles) if title.startswith("Reuse:"))
     headline = panels[reuse + 1]
     assert headline["title"] == HEADLINE
     offered = [o for o in headline["fieldConfig"]["overrides"] if o["matcher"]["options"] == "offered by the workload"]
     properties = {p["id"]: p["value"] for p in offered[0]["properties"]}
-    assert properties["custom.fillBelowTo"] == "achieved: GPU prefix cache"
+    assert properties["custom.fillBelowTo"] == "achieved: all caches"
     assert properties["custom.lineStyle"]["fill"] == "dash"
     assert "workload exporter" in headline["description"] and "github.com" in headline["description"]
 
@@ -157,3 +157,13 @@ def test_every_rate_panel_has_a_minimum_interval():
     headline = [p for p, _ in walk(load(ROOT / "grafana" / "dashboards" / "kvobs-1-overview.json")["panels"])
                 if p["title"] == HEADLINE][0]
     assert headline["interval"] == "30s"
+
+
+def test_the_overview_opens_with_numbers_and_every_dashboard_is_grouped_in_rows():
+    for path in FILES:
+        panels = load(path)["panels"]
+        assert panels[0]["type"] == "row", path.name
+        assert sum(panel["type"] == "row" for panel in panels) >= 3, path.name
+    first = load(ROOT / "grafana" / "dashboards" / "kvobs-1-overview.json")["panels"]
+    assert first[0]["title"].startswith("At a glance")
+    assert [panel["type"] for panel in first[1:7]] == ["stat"] * 6

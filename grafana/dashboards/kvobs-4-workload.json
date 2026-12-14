@@ -77,7 +77,7 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "enable": true,
+        "enable": false,
         "iconColor": "red",
         "step": "15s",
         "expr": "ALERTS{alertstate=\"firing\", alertname=~\"Kv.*\"}",
@@ -193,19 +193,17 @@
   },
   "panels": [
     {
-      "type": "text",
-      "title": "About",
-      "options": {
-        "mode": "markdown",
-        "content": "What the workload offered, from the workload exporter that `replay.sh` runs beside the client. The engine cannot see any of this. Only for this repository's lab."
-      },
+      "type": "row",
+      "title": "Arrivals: what does the trace send?",
       "id": 1,
+      "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 4
-      }
+        "h": 1
+      },
+      "panels": []
     },
     {
       "type": "timeseries",
@@ -236,8 +234,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -263,7 +262,7 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 1,
         "w": 8,
         "h": 8
       },
@@ -309,8 +308,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "fillOpacity": 60,
+            "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -320,7 +320,53 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/session$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/cross_session$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^new$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -336,7 +382,7 @@
       "id": 3,
       "gridPos": {
         "x": 8,
-        "y": 4,
+        "y": 1,
         "w": 8,
         "h": 8
       },
@@ -371,8 +417,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -398,10 +445,165 @@
       "id": 4,
       "gridPos": {
         "x": 16,
-        "y": 4,
+        "y": 1,
         "w": 8,
         "h": 8
       }
+    },
+    {
+      "type": "heatmap",
+      "title": "Prompt length",
+      "description": "Prompt tokens of finished requests, from vLLM. A band near the context limit is an agent that resends its history each turn.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (le) (increase(vllm:request_prompt_tokens_bucket[$__rate_interval]))",
+          "legendFormat": "{{le}}",
+          "range": true,
+          "instant": false,
+          "format": "heatmap"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "yAxis": {
+          "unit": "short",
+          "axisPlacement": "left"
+        },
+        "rowsFrame": {
+          "layout": "auto"
+        },
+        "color": {
+          "mode": "scheme",
+          "scheme": "Oranges",
+          "steps": 64,
+          "exponent": 0.5,
+          "fill": "dark-orange",
+          "scale": "exponential",
+          "reverse": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "yHistogram": true
+        },
+        "legend": {
+          "show": true
+        },
+        "filterValues": {
+          "le": 1e-09
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s"
+    },
+    {
+      "type": "heatmap",
+      "title": "Output length",
+      "description": "Output tokens of finished requests, from vLLM. Short outputs next to long prompts mean prefill, and so the cache, decides the cost.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (le) (increase(vllm:request_generation_tokens_bucket[$__rate_interval]))",
+          "legendFormat": "{{le}}",
+          "range": true,
+          "instant": false,
+          "format": "heatmap"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "yAxis": {
+          "unit": "short",
+          "axisPlacement": "left"
+        },
+        "rowsFrame": {
+          "layout": "auto"
+        },
+        "color": {
+          "mode": "scheme",
+          "scheme": "Oranges",
+          "steps": 64,
+          "exponent": 0.5,
+          "fill": "dark-orange",
+          "scale": "exponential",
+          "reverse": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "yHistogram": true
+        },
+        "legend": {
+          "show": true
+        },
+        "filterValues": {
+          "le": 1e-09
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s"
+    },
+    {
+      "type": "row",
+      "title": "Reuse: what does the trace offer a cache?",
+      "id": 7,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
     },
     {
       "type": "timeseries",
@@ -432,8 +634,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "fillOpacity": 60,
+            "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
             "axisSoftMin": 0,
@@ -445,7 +648,53 @@
           "min": 0,
           "max": 1
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/session$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/cross_session$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^new$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -458,10 +707,10 @@
           "sort": "desc"
         }
       },
-      "id": 5,
+      "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 18,
         "w": 12,
         "h": 8
       },
@@ -549,155 +798,26 @@
         "graphMode": "none",
         "textMode": "value_and_name"
       },
-      "id": 6,
+      "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 12,
+        "y": 18,
         "w": 12,
         "h": 8
       }
     },
     {
-      "type": "heatmap",
-      "title": "Prompt length",
-      "description": "Prompt tokens of finished requests, from vLLM.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum by (le) (increase(vllm:request_prompt_tokens_bucket[$__rate_interval]))",
-          "legendFormat": "{{le}}",
-          "range": true,
-          "instant": false,
-          "format": "heatmap"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "scaleDistribution": {
-              "type": "linear"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "calculate": false,
-        "cellGap": 1,
-        "yAxis": {
-          "unit": "short",
-          "axisPlacement": "left"
-        },
-        "rowsFrame": {
-          "layout": "auto"
-        },
-        "color": {
-          "mode": "scheme",
-          "scheme": "Oranges",
-          "steps": 64,
-          "exponent": 0.5,
-          "fill": "dark-orange",
-          "scale": "exponential",
-          "reverse": false
-        },
-        "tooltip": {
-          "mode": "single",
-          "yHistogram": true
-        },
-        "legend": {
-          "show": true
-        },
-        "filterValues": {
-          "le": 1e-09
-        }
-      },
-      "id": 7,
+      "type": "row",
+      "title": "After a run: what was replayed, and how long did each request wait?",
+      "id": 10,
+      "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 20,
-        "w": 12,
-        "h": 8
+        "y": 26,
+        "w": 24,
+        "h": 1
       },
-      "interval": "15s"
-    },
-    {
-      "type": "heatmap",
-      "title": "Output length",
-      "description": "Output tokens of finished requests, from vLLM.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum by (le) (increase(vllm:request_generation_tokens_bucket[$__rate_interval]))",
-          "legendFormat": "{{le}}",
-          "range": true,
-          "instant": false,
-          "format": "heatmap"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "scaleDistribution": {
-              "type": "linear"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "calculate": false,
-        "cellGap": 1,
-        "yAxis": {
-          "unit": "short",
-          "axisPlacement": "left"
-        },
-        "rowsFrame": {
-          "layout": "auto"
-        },
-        "color": {
-          "mode": "scheme",
-          "scheme": "Oranges",
-          "steps": 64,
-          "exponent": 0.5,
-          "fill": "dark-orange",
-          "scale": "exponential",
-          "reverse": false
-        },
-        "tooltip": {
-          "mode": "single",
-          "yHistogram": true
-        },
-        "legend": {
-          "show": true
-        },
-        "filterValues": {
-          "le": 1e-09
-        }
-      },
-      "id": 8,
-      "gridPos": {
-        "x": 12,
-        "y": 20,
-        "w": 12,
-        "h": 8
-      },
-      "interval": "15s"
+      "panels": []
     },
     {
       "type": "table",
@@ -729,7 +849,8 @@
               "Time": true,
               "job": true,
               "instance": true,
-              "__name__": true
+              "__name__": true,
+              "workload": true
             },
             "renameByName": {
               "Value": "value"
@@ -739,12 +860,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "decimals": 3
+          "unit": "short"
         },
         "overrides": []
       },
       "options": {
         "showHeader": true,
+        "cellHeight": "sm",
         "sortBy": [
           {
             "displayName": "attribute",
@@ -752,18 +874,18 @@
           }
         ]
       },
-      "id": 9,
+      "id": 11,
       "gridPos": {
         "x": 0,
-        "y": 28,
-        "w": 24,
-        "h": 9
+        "y": 27,
+        "w": 8,
+        "h": 11
       }
     },
     {
       "type": "xychart",
       "title": "Time to first token against arrival (after a run)",
-      "description": "Every request of the last finished replay: its arrival on the trace clock against its time to first token, from the client's detailed result (results/latest.requests.json, written by workloads/results.py). Needs the Infinity datasource of this repository's compose.",
+      "description": "Every request of the last finished replay: its arrival on the trace clock against its time to first token. Bad shape: a line that only rises: each request waits longer than the one before. Read from the client's detailed result (results/latest.requests.json, written by workloads/results.py). Needs the Infinity datasource of this repository's compose.",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
         "uid": "kvobs-infinity"
@@ -787,17 +909,17 @@
           "columns": [
             {
               "selector": "arrival_s",
-              "text": "arrival_s",
+              "text": "arrival on the trace clock",
               "type": "number"
             },
             {
               "selector": "ttft_s",
-              "text": "ttft_s",
+              "text": "time to first token",
               "type": "number"
             },
             {
               "selector": "input_length",
-              "text": "input_length",
+              "text": "prompt tokens",
               "type": "number"
             }
           ]
@@ -817,7 +939,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "input_length"
+              "options": "prompt tokens"
             },
             "properties": [
               {
@@ -844,12 +966,12 @@
           "mode": "single"
         }
       },
-      "id": 10,
+      "id": 12,
       "gridPos": {
-        "x": 0,
-        "y": 37,
-        "w": 24,
-        "h": 9
+        "x": 8,
+        "y": 27,
+        "w": 16,
+        "h": 11
       }
     }
   ]

@@ -54,12 +54,31 @@ def targets(queries, ds=DS):
     return [target(q[0], q[1] if len(q) > 1 else "", refs[i], ds=ds) for i, q in enumerate(queries)]
 
 
-def timeseries(title, description, queries, unit="short", stack=False, fill=0, w=12, h=8, minimum=None,
-               maximum=None, overrides=None, ds=DS):
+# One colour for one meaning on every dashboard: green is served from a cache or healthy,
+# orange is computed or waiting, blue is the tiers below the GPU.
+PERCENTILES = {"^p50$": "green", "^p95$": "yellow", "^p99$": "orange"}
+QUEUE = {"^running": "green", "^waiting": "orange"}
+SOURCES = {"^local_compute$": "orange", "^local_cache_hit$": "green", "^external_kv_transfer$": "blue"}
+CACHED = {"^device$": "green", "^host$": "blue", "^disk$": "purple"}
+REASONS = {"^capacity$": "orange", "^deferred$": "purple"}
+
+
+def paint(colors):
+    """Overrides that give the series matching each pattern a fixed colour."""
+    # Grafana reads a pattern without slashes as a match of the whole name.
+    return [{"matcher": {"id": "byRegexp", "options": "/%s/" % pattern},
+             "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": color}}]}
+            for pattern, color in colors.items()]
+
+
+def timeseries(title, description, queries, unit="short", stack=False, fill=8, w=12, h=8, minimum=None,
+               maximum=None, overrides=None, ds=DS, colors=None):
     defaults = {
         "unit": unit,
         "color": {"mode": "palette-classic"},
-        "custom": {"drawStyle": "line", "lineWidth": 1, "fillOpacity": 60 if stack else fill,
+        # A stacked series at 0 would draw its line on top of the stack: areas only.
+        "custom": {"drawStyle": "line", "lineWidth": 0 if stack else 2, "fillOpacity": 60 if stack else fill,
+                   "gradientMode": "none" if stack else "opacity",
                    "showPoints": "never", "spanNulls": False, "axisSoftMin": 0,
                    "stacking": {"mode": "normal" if stack else "none", "group": "A"}},
     }
@@ -69,7 +88,7 @@ def timeseries(title, description, queries, unit="short", stack=False, fill=0, w
         defaults["max"] = maximum
     return {"type": "timeseries", "title": title, "description": description, "datasource": ds,
             "targets": targets(queries, ds), "_w": w, "_h": h,
-            "fieldConfig": {"defaults": defaults, "overrides": overrides or []},
+            "fieldConfig": {"defaults": defaults, "overrides": paint(colors or {}) + (overrides or [])},
             "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
                         "tooltip": {"mode": "multi", "sort": "desc"}}}
 
@@ -90,6 +109,21 @@ def config_stat(title, description, label, unit="none", w=4, h=6):
                         "colorMode": "none", "graphMode": "none", "textMode": "value", "justifyMode": "center"}}
 
 
+def glance(title, description, expr, unit, steps, decimals=None, w=4, h=4):
+    """One number over the dashboard's time range, coloured by `steps`: [(colour, from value), ...]."""
+    defaults = {"unit": unit, "color": {"mode": "thresholds"}, "noValue": "-",
+                "thresholds": {"mode": "absolute", "steps": [{"color": color, "value": value}
+                                                             for color, value in steps]}}
+    if decimals is not None:
+        defaults["decimals"] = decimals
+    return {"type": "stat", "title": title, "description": description, "datasource": DS, "_w": w, "_h": h,
+            "targets": [target(expr, ref="A", instant=True)],
+            "fieldConfig": {"defaults": defaults, "overrides": []},
+            "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+                        "colorMode": "background", "graphMode": "none", "textMode": "value",
+                        "justifyMode": "center"}}
+
+
 def heatmap(title, description, expr, unit="s", w=12, h=8):
     return {"type": "heatmap", "title": title, "description": description, "datasource": DS, "_w": w, "_h": h,
             "targets": [dict(target(expr, "{{le}}"), format="heatmap")],
@@ -102,7 +136,7 @@ def heatmap(title, description, expr, unit="s", w=12, h=8):
                         "filterValues": {"le": 1e-9}}}
 
 
-def state_timeline(title, description, expr, legend, w=24, h=5):
+def state_timeline(title, description, expr, legend, w=24, h=4):
     return {"type": "state-timeline", "title": title, "description": description, "datasource": DS, "_w": w,
             "_h": h, "targets": [target(expr, legend)],
             "fieldConfig": {"defaults": {"color": {"mode": "thresholds"},
@@ -117,7 +151,7 @@ def state_timeline(title, description, expr, legend, w=24, h=5):
                         "legend": {"showLegend": False}, "tooltip": {"mode": "single"}}}
 
 
-def text(title, content, w=24, h=4):
+def text(title, content, w=24, h=3):
     return {"type": "text", "title": title, "_w": w, "_h": h,
             "options": {"mode": "markdown", "content": content}}
 
@@ -165,7 +199,7 @@ ANNOTATIONS = [
      "iconColor": "rgba(0, 211, 255, 1)", "name": "Annotations & Alerts", "type": "dashboard"},
     {"name": "Scenarios", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "enable": True,
      "iconColor": "purple", "target": {"type": "tags", "tags": ["kvobs"], "matchAny": True, "limit": 100}},
-    {"name": "KV alerts", "datasource": DS, "enable": True, "iconColor": "red", "step": "15s",
+    {"name": "KV alerts", "datasource": DS, "enable": False, "iconColor": "red", "step": "15s",
      "expr": 'ALERTS{alertstate="firing", alertname=~"Kv.*"}', "titleFormat": "{{alertname}}",
      "textFormat": "{{instance}} {{tier}}", "useValueForTime": False},
 ]
@@ -265,20 +299,58 @@ LAB_NOTE = "Needs this repository's exporters (%s); on any other deployment this
 # ---------------------------------------------------------------- dashboard 1
 
 
+def range_quantile(q, histogram):
+    """A quantile over the whole time range of the dashboard."""
+    return "histogram_quantile(%s, sum by (le) (increase(%s[$__range])))" % (q, v(histogram + "_bucket"))
+
+
+SLOW = [("green", None), ("yellow", 2), ("red", 10)]
+
+
+def at_a_glance():
+    by_source = "vllm:prompt_tokens_by_source_total"
+    cached = ("sum(increase(%s[$__range])) / sum(increase(%s[$__range]))"
+              % (v(by_source, 'source!="local_compute"'), v(by_source)))
+    return row("At a glance: the time range in six numbers", [
+        glance("Tokens served from cache", "The share of prompt tokens the engine did not compute: GPU "
+               "prefix cache hits and KV loaded from the tiers, over the time range. Bad shape: low on a workload "
+               "that resends its history. Low is fine when the workload has nothing to reuse.",
+               cached, "percentunit", [("red", None), ("yellow", 0.3), ("green", 0.6)], decimals=0),
+        glance("Time to first token, p50", "The median wait for the first token over the time range, queue "
+               "included. Bad shape: seconds or more on short turns.",
+               range_quantile("0.5", "vllm:time_to_first_token_seconds"), "s", SLOW),
+        glance("Time in the queue, p50", "The median wait before a request is scheduled, over the time range. "
+               "Bad shape: close to the time to first token: requests wait, they are not slow to compute.",
+               range_quantile("0.5", "vllm:request_queue_time_seconds"), "s", SLOW),
+        glance("Prefill time, p50", "The median prefill time of a request over the time range. Bad shape: "
+               "seconds on a workload that adds a few hundred tokens a turn.",
+               range_quantile("0.5", "vllm:request_prefill_time_seconds"), "s", [("green", None), ("yellow", 1),
+                                                                                 ("red", 3)]),
+        glance("Longest queue", "The most requests waiting at once in the time range. Bad shape: far above the "
+               "contexts that fit in the GPU cache.",
+               "max(max_over_time(%s[$__range]))" % v("vllm:num_requests_waiting"), "short",
+               [("green", None), ("yellow", 10), ("red", 50)], decimals=0),
+        glance("KV alerts firing", "Alerts of this repository's rules that fire now. Stays 0 without the rules "
+               "(prometheus/rules/alerts.yml). Turn on the KV alerts switch above to mark them on every panel.",
+               'count(ALERTS{alertstate="firing", alertname=~"Kv.*"}) or vector(0)', "short",
+               [("green", None), ("red", 1)], decimals=0),
+    ])
+
+
 def overview():
-    health = row("Serving health", [
+    health = row("Serving health: how long do requests wait?", [
         timeseries("Time to first token", "p50 and p99 of the first token's wait, queue included. Bad shape: p99 "
                    "climbing while p50 stays flat means some requests wait behind others (see Queue and "
                    "head-of-line); both climbing means every prompt is being computed in full.",
                    [(quantile("0.5", "vllm:time_to_first_token_seconds"), "p50"),
-                    (quantile("0.99", "vllm:time_to_first_token_seconds"), "p99")], unit="s", w=8),
+                    (quantile("0.99", "vllm:time_to_first_token_seconds"), "p99")], unit="s", w=8, colors=PERCENTILES),
         timeseries("Inter-token latency", "p50 and p99 of the gap between output tokens. Bad shape: p99 spikes "
                    "line up with long prefills sharing the batch, or with preemptions.",
                    [(quantile("0.5", "vllm:inter_token_latency_seconds"), "p50"),
-                    (quantile("0.99", "vllm:inter_token_latency_seconds"), "p99")], unit="s", w=8),
+                    (quantile("0.99", "vllm:inter_token_latency_seconds"), "p99")], unit="s", w=8, colors=PERCENTILES),
         timeseries("End to end latency", "p50 and p99 of a request from arrival to its last token.",
                    [(quantile("0.5", "vllm:e2e_request_latency_seconds"), "p50"),
-                    (quantile("0.99", "vllm:e2e_request_latency_seconds"), "p99")], unit="s", w=8),
+                    (quantile("0.99", "vllm:e2e_request_latency_seconds"), "p99")], unit="s", w=8, colors=PERCENTILES),
         timeseries("Output tokens a second", "Tokens generated a second. Bad shape: a drop to zero while requests "
                    "wait is a stalled engine, not an idle one.",
                    [("sum by (job, instance) (%s)" % rate("vllm:generation_tokens_total"), "{{job}} {{instance}}")],
@@ -287,9 +359,9 @@ def overview():
                    "waiting above 0 is the head-of-line wedge.",
                    [("sum by (job, instance) (%s)" % v("vllm:num_requests_running"), "running {{job}} {{instance}}"),
                     ("sum by (job, instance) (%s)" % v("vllm:num_requests_waiting"), "waiting {{job}} {{instance}}")],
-                   w=12),
+                   w=12, colors=QUEUE),
     ])
-    capacity = row("Capacity", [
+    capacity = row("Capacity: how much history fits?", [
         config_stat("GPU KV blocks", "num_gpu_blocks of vllm:cache_config_info: the blocks of the GPU cache.",
                     "num_gpu_blocks"),
         config_stat("GPU KV tokens", "kv_cache_size_tokens of vllm:cache_config_info: tokens the GPU cache holds.",
@@ -306,59 +378,63 @@ def overview():
                    [("max by (job, instance) (%s)" % v("vllm:kv_offload_cpu_cache_usage_perc"),
                      "{{job}} {{instance}}")], unit="percentunit", minimum=0, maximum=1, fill=20, w=6, h=6),
     ])
-    gpu_hit = "sum(%s) / sum(%s)" % (rate("vllm:prefix_cache_hits_total"), rate("vllm:prefix_cache_queries_total"))
-    ext_hit = "sum(%s) / sum(%s)" % (rate("vllm:external_prefix_cache_hits_total"),
-                                     rate("vllm:external_prefix_cache_queries_total"))
+    by_source = "vllm:prompt_tokens_by_source_total"
+    achieved = "sum(%s) / sum(%s)" % (rate(by_source, 'source!="local_compute"'), rate(by_source))
+    from_tiers = "sum(%s) / sum(%s)" % (rate(by_source, 'source="external_kv_transfer"'), rate(by_source))
     offered = ("sum(rate(kvobs_offered_reusable_tokens_total[%s])) / sum(rate(kvobs_offered_prompt_tokens_total[%s]))"
                % (RI, RI))
     headline = timeseries(
         "Reuse offered against achieved",
-        "Achieved (solid): the share of prompt tokens the GPU prefix cache served, and the share of the rest "
-        "the offloading tiers served. These come from vLLM alone.\n\n"
+        "Achieved (solid green): the share of prompt tokens the engine did not compute, because the GPU prefix "
+        "cache or an offloading tier served them. The blue line is the part of it that came from the tiers. "
+        "Both come from vLLM alone.\n\n"
         "Offered (dashed): the share of prompt tokens whose prefix an earlier request had already sent, the hit "
         "rate of a prefix cache with no size limit. vLLM cannot know it; it needs the workload exporter of "
         "%s, and without it the panel has no offered line.\n\n"
         "How to read it: the shaded gap is work the engine did again. A wide gap on an agent workload (weka: 93 %% "
         "offered, 9 %% achieved) means the cache was evicted before the history was reused. Offered and achieved "
         "close together and both low means the workload has nothing to reuse." % REPO,
-        [(gpu_hit, "achieved: GPU prefix cache"), (ext_hit, "achieved: offload tiers"),
+        [(achieved, "achieved: all caches"), (from_tiers, "of which: offload tiers"),
          (offered, "offered by the workload")],
-        unit="percentunit", minimum=0, maximum=1, w=24, h=10,
+        unit="percentunit", minimum=0, maximum=1, w=24, h=10, fill=0,
         overrides=[
             {"matcher": {"id": "byName", "options": "offered by the workload"}, "properties": [
                 {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}},
-                {"id": "custom.lineWidth", "value": 2},
-                {"id": "custom.fillBelowTo", "value": "achieved: GPU prefix cache"},
+                {"id": "custom.fillBelowTo", "value": "achieved: all caches"},
                 {"id": "custom.fillOpacity", "value": 25},
+                {"id": "custom.gradientMode", "value": "none"},
                 {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]},
-            {"matcher": {"id": "byName", "options": "achieved: GPU prefix cache"}, "properties": [
-                {"id": "custom.lineWidth", "value": 2},
+            {"matcher": {"id": "byName", "options": "achieved: all caches"}, "properties": [
+                {"id": "custom.lineWidth", "value": 3},
                 {"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]},
-            {"matcher": {"id": "byName", "options": "achieved: offload tiers"}, "properties": [
+            {"matcher": {"id": "byName", "options": "of which: offload tiers"}, "properties": [
+                {"id": "custom.lineWidth", "value": 1},
                 {"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}]},
         ])
-    reuse = row("Reuse", [
+    reuse = row("Reuse: is the history reused or computed again?", [
         headline,
         timeseries("Where prompt tokens came from", "Prompt tokens a second by source: computed on the GPU, a "
                    "GPU prefix cache hit, or a KV transfer from a tier. Bad shape: almost all local_compute on a "
                    "workload that resends its history.",
                    [("sum by (source) (%s)" % rate("vllm:prompt_tokens_by_source_total"), "{{source}}")],
-                   stack=True, w=12),
+                   stack=True, w=12, colors=SOURCES),
         timeseries("Cached tokens by tier", "Prompt tokens a second served from a cache, by where they were: "
                    "device (GPU), host (DRAM tier), disk. No host or disk without offloading.",
                    [("sum by (source) (%s)" % rate("vllm:prompt_tokens_cached_by_source_total"), "{{source}}")],
-                   stack=True, w=12),
+                   stack=True, w=12, colors=CACHED),
     ])
-    cost = row("Cost", [
+    cost = row("Cost: what does a miss cost?", [
         timeseries("Prefill seconds a request", "p50 and p95 of a request's prefill time. Bad shape: seconds a "
                    "request on a workload whose new tokens a turn are in the hundreds: the history is being "
                    "computed again.",
                    [(quantile("0.5", "vllm:request_prefill_time_seconds"), "p50"),
-                    (quantile("0.95", "vllm:request_prefill_time_seconds"), "p95")], unit="s", w=12),
+                    (quantile("0.95", "vllm:request_prefill_time_seconds"), "p95")], unit="s", w=12,
+                   colors=PERCENTILES),
         timeseries("Prefill tokens computed a second", "Tokens the GPU computed in prefill, against the prompt "
                    "tokens that arrived. The distance between the two is what the caches saved.",
                    [("sum(%s)" % rate("vllm:request_prefill_kv_computed_tokens_sum"), "computed"),
-                    ("sum(%s)" % rate("vllm:prompt_tokens_total"), "arrived")], w=12),
+                    ("sum(%s)" % rate("vllm:prompt_tokens_total"), "arrived")], w=12,
+                   colors={"^computed$": "orange", "^arrived$": "text"}),
     ])
     lab = row(LAB, [
         timeseries("Tokens computed that the workload had already sent", LAB_NOTE + " Prompt tokens the GPU "
@@ -376,7 +452,7 @@ def overview():
     ], collapsed=True)
     return dashboard("kvobs-1", "Overview",
                      "Where prompt tokens come from, what the workload offered against what the cache achieved, "
-                     "and the serving health beside it.", [health, capacity, reuse, cost, lab])
+                     "and the serving health beside it.", [at_a_glance(), health, capacity, reuse, cost, lab])
 
 
 # ---------------------------------------------------------------- dashboard 2
@@ -391,21 +467,24 @@ def idle_with_queue():
 
 
 def queue():
-    items = [
+    running = ("sum by (job, instance) (%s)" % v("vllm:num_requests_running"), "running {{job}} {{instance}}")
+    waiting = ("sum by (job, instance) (%s)" % v("vllm:num_requests_waiting"), "waiting {{job}} {{instance}}")
+    stuck = row("Stuck or busy: is the engine working while requests wait?", [
         timeseries("Running and waiting", "Bad shape: running at 0, waiting above 0, for longer than a step. "
-                   "A paused client leaves waiting at 0 too; a wedge does not.",
-                   [("sum by (job, instance) (%s)" % v("vllm:num_requests_running"), "running {{job}} {{instance}}"),
-                    ("sum by (job, instance) (%s)" % v("vllm:num_requests_waiting"), "waiting {{job}} {{instance}}")],
-                   w=12),
+                   "A paused client leaves waiting at 0 too; a wedge does not.", [running, waiting], w=12,
+                   colors=QUEUE),
         timeseries("Waiting by reason", "capacity: no free blocks. deferred: waiting on its own KV load from a "
                    "tier. Bad shape: deferred that never drains, or capacity while the GPU cache is not full.",
                    [("sum by (reason) (%s)" % v("vllm:num_requests_waiting_by_reason"), "{{reason}}")],
-                   stack=True, w=12),
+                   stack=True, w=12, colors=REASONS),
         state_timeline("Engine idle with a queue", "Red: requests wait and the engine neither computes a prompt "
                        "token nor generates one. Seconds of red are a stall; minutes are the head-of-line wedge.",
                        idle_with_queue(), "{{job}} {{instance}}"),
+    ])
+    loads = row("KV loads: do restored requests get scheduled?", [
         timeseries("KV loads by stage", "Requests waiting for an asynchronous KV load: not started, in progress, "
-                   "and finished but not yet scheduled. No data without a KV connector.",
+                   "and finished but not yet scheduled. Bad shape: a pile in one stage that does not drain. "
+                   "No data without a KV connector.",
                    [("sum by (stage) (%s)" % v("vllm:num_requests_kv_fetch_by_stage"), "{{stage}}")],
                    stack=True, w=12),
         timeseries("Loads finished but not scheduled", "Requests whose KV has landed on the GPU and that the "
@@ -413,29 +492,36 @@ def queue():
                    "request in front of them whose load does not fit.",
                    [("sum by (job, instance) (%s)" % v("vllm:num_requests_kv_fetch_by_stage",
                                                         'stage="completed_waiting"'), "{{job}} {{instance}}")],
-                   w=12, fill=30),
-        timeseries("Queue time", "p50, p95 and p99 of the time a request waits before it is scheduled.",
+                   w=12, fill=30, colors={".*": "red"}),
+    ])
+    pressure = row("Latency and pressure: what does the queue cost?", [
+        timeseries("Queue time", "p50, p95 and p99 of the time a request waits before it is scheduled. Bad "
+                   "shape: a line that only climbs: the queue never drains.",
                    [(quantile("0.5", "vllm:request_queue_time_seconds"), "p50"),
                     (quantile("0.95", "vllm:request_queue_time_seconds"), "p95"),
-                    (quantile("0.99", "vllm:request_queue_time_seconds"), "p99")], unit="s", w=12),
+                    (quantile("0.99", "vllm:request_queue_time_seconds"), "p99")], unit="s", w=12,
+                   colors=PERCENTILES),
         heatmap("Time to first token", "Requests by time to first token. Bad shape: a band that moves up and "
                 "stays: every request now waits; two bands: some requests hit the cache, some recompute.",
                 "sum by (le) (increase(%s[%s]))" % (v("vllm:time_to_first_token_seconds_bucket"), RI)),
-        timeseries("Output tokens a second", "Flat at 0 with a queue is a stall.",
+        timeseries("Output tokens a second", "Tokens generated a second. Bad shape: flat at 0 with a queue is a "
+                   "stall.",
                    [("sum by (job, instance) (%s)" % rate("vllm:generation_tokens_total"), "{{job}} {{instance}}")],
-                   w=12),
+                   w=8),
         timeseries("Preemptions", "Preemptions a minute, and the mean preemptions of a finished request. Bad "
                    "shape: bursts when many sessions decode on full contexts together.",
                    [("sum(%s) * 60" % rate("vllm:num_preemptions_total"), "a minute"),
                     ("sum(%s) / sum(%s)" % (rate("vllm:request_num_preemptions_sum"),
                                             rate("vllm:request_num_preemptions_count")), "per request")],
-                   w=12, overrides=[{"matcher": {"id": "byName", "options": "per request"},
-                                     "properties": [{"id": "custom.axisPlacement", "value": "right"}]}]),
-        timeseries("Admission rejections", "Requests the engine refused, a second, by reason.",
-                   [("sum by (reason) (%s)" % rate("vllm:admission_rejections_total"), "{{reason}}")], w=12),
-    ]
+                   w=8, overrides=[{"matcher": {"id": "byName", "options": "per request"},
+                                    "properties": [{"id": "custom.axisPlacement", "value": "right"}]}]),
+        timeseries("Admission rejections", "Requests the engine refused, a second, by reason. Bad shape: zero "
+                   "with a long queue: nothing limits the queue, so clients time out first.",
+                   [("sum by (reason) (%s)" % rate("vllm:admission_rejections_total"), "{{reason}}")], w=8),
+    ])
     return dashboard("kvobs-2", "Queue and head-of-line",
-                     "Why requests wait: the queue by cause, KV loads by stage, and the head-of-line wedge.", items)
+                     "Why requests wait: the queue by cause, KV loads by stage, and the head-of-line wedge.",
+                     [stuck, loads, pressure])
 
 
 # ---------------------------------------------------------------- dashboard 3
@@ -449,7 +535,7 @@ def tiers():
                                                            rate("vllm:kv_offload_tiering_read_time_total"))
     break_even = "sum(%s) / sum(%s) * $kv_bytes_per_token" % (rate("vllm:request_prefill_kv_computed_tokens_sum"),
                                                               rate("vllm:request_prefill_time_seconds_sum"))
-    items = [
+    worth = row("Worth it: is restoring faster than computing again?", [
         timeseries("Restore rate against the break-even rate",
                    "Restore: bytes a tier delivers a second while it reads. Break-even: the GPU's prefill rate "
                    "in KV bytes, the rate at which restoring a token and computing it again cost the same. "
@@ -460,10 +546,6 @@ def tiers():
                    h=9, overrides=[{"matcher": {"id": "byName", "options": "break-even (recompute)"}, "properties": [
                        {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}},
                        {"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]}]),
-        timeseries("Tier read and write", "Bytes a second read from and written to each tier." + NO_OFFLOAD,
-                   [("sum by (tier) (%s)" % rate("vllm:kv_offload_tiering_read_bytes_total"), "read {{tier}}"),
-                    ("-sum by (tier) (%s)" % rate("vllm:kv_offload_tiering_write_bytes_total"), "write {{tier}}")],
-                   unit="Bps", w=12),
         timeseries("Lookup delay", "p50 and p99 of a tier lookup, synchronous and asynchronous. Bad shape: the "
                    "fs tier's async delay rising under store load: lookups queue behind writes." + NO_OFFLOAD,
                    [(quantile("0.5", "vllm:kv_offload_tiering_lookup_sync_delay_seconds", "tier"), "sync p50 {{tier}}"),
@@ -473,7 +555,17 @@ def tiers():
                      "async p50 {{tier}}"),
                     (quantile("0.99", "vllm:kv_offload_tiering_lookup_async_delay_seconds", "tier"),
                      "async p99 {{tier}}")], unit="s", w=12),
-        timeseries("Chunk hit ratio by tier", "Share of looked-up chunks a tier held." + NO_OFFLOAD,
+        timeseries("Tier read and write", "Bytes a second read from each tier (up) and written to it (down). "
+                   "Bad shape: writes with no later reads: the tier stores KV nobody comes back for." + NO_OFFLOAD,
+                   [("sum by (tier) (%s)" % rate("vllm:kv_offload_tiering_read_bytes_total"), "read {{tier}}"),
+                    ("sum by (tier) (%s)" % rate("vllm:kv_offload_tiering_write_bytes_total"), "write {{tier}}")],
+                   unit="Bps", w=12, colors={"^read": "green", "^write": "orange"},
+                   overrides=[{"matcher": {"id": "byRegexp", "options": "^write"},
+                               "properties": [{"id": "custom.transform", "value": "negative-Y"}]}]),
+    ])
+    reach = row("Delivery: does restored KV reach the GPU?", [
+        timeseries("Chunk hit ratio by tier", "Share of looked-up chunks a tier held. Bad shape: high here while "
+                   "the restore rate is under break-even: the tier has the data and is too slow to help." + NO_OFFLOAD,
                    [("sum by (tier) (%s) / sum by (tier) (%s)" % (rate("vllm:kv_offload_tiering_chunk_hits_total"),
                                                                   rate("vllm:kv_offload_tiering_chunk_queries_total")),
                      "{{tier}}")], unit="percentunit", minimum=0, maximum=1, w=12),
@@ -485,7 +577,7 @@ def tiers():
         timeseries("Promotion allocation failures", "Promotions that found no DRAM room, a second. Bad shape: "
                    "above 0 while the tier is read: restores are being thrown away." + NO_OFFLOAD,
                    [("sum(%s)" % rate("vllm:kv_offload_tiering_promotion_allocation_failures_total"),
-                     "failures")], w=12),
+                     "failures")], w=12, colors={".*": "red"}),
         timeseries("Promoted against loaded", "Bytes promoted from the tiers into DRAM against bytes loaded from "
                    "DRAM onto the GPU. Bad shape: promotion with no matching load: a landed promotion evicted "
                    "before it was used. The load line is vllm:kv_offload_total_bytes_total for CPU_to_GPU, "
@@ -493,7 +585,10 @@ def tiers():
                    "load." + NO_OFFLOAD,
                    [("sum(%s)" % rate("vllm:kv_offload_tiering_read_bytes_total"), "promoted (tier reads)"),
                     ("sum(%s)" % rate("vllm:kv_offload_total_bytes_total", 'transfer_type="CPU_to_GPU"'),
-                     "loaded to GPU")], unit="Bps", w=12),
+                     "loaded to GPU")], unit="Bps", w=12,
+                   colors={"^promoted": "blue", "^loaded": "green"}),
+    ])
+    price = row("Price: what do the tiers cost?", [
         timeseries("Write amplification", "Bytes a tier wrote over the KV bytes of the tokens the GPU computed, "
                    "over 5 minutes. Near 1: each computed block is written once. Above 1: blocks already on disk "
                    "are written again." + NO_OFFLOAD,
@@ -501,7 +596,12 @@ def tiers():
                      % (rate("vllm:kv_offload_tiering_write_bytes_total", window="5m"),
                         rate("vllm:prompt_tokens_by_source_total", 'source="local_compute"', window="5m")),
                      "{{tier}}")], w=12),
-        row(LAB, [
+        timeseries("DRAM tier use", "Share of the offloading DRAM tier in use. Bad shape: pinned at 100 % while "
+                   "promotions fail: the tier under the GPU is too small for the sessions it serves." + NO_OFFLOAD,
+                   [("max by (job, instance) (%s)" % v("vllm:kv_offload_cpu_cache_usage_perc"),
+                     "{{job}} {{instance}}")], unit="percentunit", minimum=0, maximum=1, fill=20, w=12),
+    ])
+    lab = row(LAB, [
             timeseries("Tier device throughput and busy share", LAB_NOTE + " node_exporter's view of every disk: "
                        "find the tier's device. Busy near 100 % with low throughput is a saturated disk.",
                        [("sum by (device) (rate(node_disk_read_bytes_total[%s]))" % RI, "read {{device}}"),
@@ -517,11 +617,10 @@ def tiers():
                        overrides=[{"matcher": {"id": "byRegexp", "options": "files.*"},
                                    "properties": [{"id": "unit", "value": "short"},
                                                   {"id": "custom.axisPlacement", "value": "right"}]}]),
-        ], collapsed=True),
-    ]
+        ], collapsed=True)
     return dashboard("kvobs-3", "Tiers",
                      "The offloading tiers: restore against recompute, lookups, promotions, and what they write.",
-                     items, extra_vars=[KV_BYTES])
+                     [worth, reach, price, lab], extra_vars=[KV_BYTES])
 
 
 # ---------------------------------------------------------------- dashboard 4
@@ -531,22 +630,29 @@ INFINITY = {"type": "yesoreyeram-infinity-datasource", "uid": "kvobs-infinity"}
 
 def workload():
     offered_req = "sum by (workload) (rate(kvobs_offered_requests_total[%s]))" % RI
-    items = [
-        text("About", "What the workload offered, from the workload exporter that `replay.sh` runs beside the "
-             "client. The engine cannot see any of this. Only for this repository's lab."),
+    scopes = {"session$": "green", "cross_session$": "blue", "^new$": "orange"}
+    sends = row("Arrivals: what does the trace send?", [
         timeseries("Offered requests a second", "Requests the trace sent a second, on the trace's clock.",
                    [(offered_req, "{{workload}}")], w=8),
         timeseries("Offered prompt tokens a second", "Prompt tokens a second, split into tokens whose prefix was "
                    "sent before and new ones.",
                    [("sum by (scope) (rate(kvobs_offered_reusable_tokens_total[%s]))" % RI, "reusable: {{scope}}"),
-                    ("sum(rate(kvobs_offered_new_tokens_total[%s]))" % RI, "new")], stack=True, w=8),
+                    ("sum(rate(kvobs_offered_new_tokens_total[%s]))" % RI, "new")], stack=True, w=8, colors=scopes),
         timeseries("Active sessions", "Sessions with a call in the last 60 s of trace time.",
                    [("sum by (workload) (kvobs_sessions_active)", "{{workload}}")], w=8),
+        heatmap("Prompt length", "Prompt tokens of finished requests, from vLLM. A band near the context limit "
+                "is an agent that resends its history each turn.",
+                "sum by (le) (increase(vllm:request_prompt_tokens_bucket[%s]))" % RI, unit="short"),
+        heatmap("Output length", "Output tokens of finished requests, from vLLM. Short outputs next to long "
+                "prompts mean prefill, and so the cache, decides the cost.",
+                "sum by (le) (increase(vllm:request_generation_tokens_bucket[%s]))" % RI, unit="short"),
+    ])
+    offers = row("Reuse: what does the trace offer a cache?", [
         timeseries("Offered reuse by scope", "The share of prompt tokens whose prefix was sent before: by the "
                    "same session (its own history) or by another (a shared system or tool prompt).",
                    [("sum by (scope) (rate(kvobs_offered_reusable_tokens_total[%s])) / ignoring (scope) group_left "
                      "() sum(rate(kvobs_offered_prompt_tokens_total[%s]))" % (RI, RI), "{{scope}}")],
-                   unit="percentunit", stack=True, minimum=0, maximum=1, w=12),
+                   unit="percentunit", stack=True, minimum=0, maximum=1, w=12, colors=scopes),
         {"type": "stat", "title": "Distinct tokens a session against the GPU cache",
          "description": "What one session has sent, p50 and max, against the tokens the GPU cache holds. A session "
                         "near the cache size cannot keep its history with anyone else's.",
@@ -563,44 +669,43 @@ def workload():
          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
          "options": {"reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
                      "colorMode": "none", "graphMode": "none", "textMode": "value_and_name"}},
-        heatmap("Prompt length", "Prompt tokens of finished requests, from vLLM.",
-                "sum by (le) (increase(vllm:request_prompt_tokens_bucket[%s]))" % RI, unit="short"),
-        heatmap("Output length", "Output tokens of finished requests, from vLLM.",
-                "sum by (le) (increase(vllm:request_generation_tokens_bucket[%s]))" % RI, unit="short"),
+    ])
+    after = row("After a run: what was replayed, and how long did each request wait?", [
         {"type": "table", "title": "Built file attributes",
          "description": "The attribute table of the file being replayed (attributes.py), published by the "
                         "workload exporter at start. Shows the last values in the time range, so it stays "
                         "after the exporter exits.",
-         "datasource": DS, "_w": 24, "_h": 9,
+         "datasource": DS, "_w": 8, "_h": 11,
          "targets": [target("last_over_time(kvobs_workload_attribute[$__range])", "", "A", instant=True, fmt="table")],
          "transformations": [{"id": "organize", "options": {
-             "excludeByName": {"Time": True, "job": True, "instance": True, "__name__": True},
+             "excludeByName": {"Time": True, "job": True, "instance": True, "__name__": True, "workload": True},
              "renameByName": {"Value": "value"}}}],
-         "fieldConfig": {"defaults": {"decimals": 3}, "overrides": []},
-         "options": {"showHeader": True, "sortBy": [{"displayName": "attribute", "desc": False}]}},
+         "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+         "options": {"showHeader": True, "cellHeight": "sm", "sortBy": [{"displayName": "attribute", "desc": False}]}},
         {"type": "xychart", "title": "Time to first token against arrival (after a run)",
          "description": "Every request of the last finished replay: its arrival on the trace clock against its "
-                        "time to first token, from the client's detailed result (results/latest.requests.json, "
+                        "time to first token. Bad shape: a line that only rises: each request waits longer than "
+                        "the one before. Read from the client's detailed result (results/latest.requests.json, "
                         "written by workloads/results.py). Needs the Infinity datasource of this repository's "
                         "compose.",
-         "datasource": INFINITY, "_w": 24, "_h": 9,
+         "datasource": INFINITY, "_w": 16, "_h": 11,
          "targets": [{"refId": "A", "datasource": INFINITY, "type": "json", "source": "url", "format": "table",
                       "parser": "backend", "url": "http://files:9107/latest.requests.json", "url_options": {
                           "method": "GET"}, "root_selector": "", "columns": [
-                          {"selector": "arrival_s", "text": "arrival_s", "type": "number"},
-                          {"selector": "ttft_s", "text": "ttft_s", "type": "number"},
-                          {"selector": "input_length", "text": "input_length", "type": "number"}]}],
+                          {"selector": "arrival_s", "text": "arrival on the trace clock", "type": "number"},
+                          {"selector": "ttft_s", "text": "time to first token", "type": "number"},
+                          {"selector": "input_length", "text": "prompt tokens", "type": "number"}]}],
          "fieldConfig": {"defaults": {"unit": "s", "custom": {"show": "points", "pointSize": {"fixed": 5}}},
-                         "overrides": [{"matcher": {"id": "byName", "options": "input_length"},
+                         "overrides": [{"matcher": {"id": "byName", "options": "prompt tokens"},
                                         "properties": [{"id": "custom.hideFrom",
                                                         "value": {"viz": True, "legend": True, "tooltip": False}}]}]},
-         # Auto mapping takes the first number column, arrival_s, as x: keep it first in the columns.
+         # Auto mapping takes the first number column, the arrival, as x: keep it first in the columns.
          "options": {"mapping": "auto", "series": [{}], "legend": {"showLegend": True},
                      "tooltip": {"mode": "single"}}},
-    ]
+    ])
     return dashboard("kvobs-4", "Workload (lab)",
                      "What an agent workload is: arrivals, sessions, and the reuse it offers. Needs the workload "
-                     "exporter of this repository.", items, lab=True)
+                     "exporter of this repository.", [sends, offers, after], lab=True)
 
 
 DASHBOARDS = {
