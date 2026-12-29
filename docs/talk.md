@@ -8,9 +8,10 @@ those decisions cost until a dashboard shows them.
 
 ## Before the talk
 
-- The four recorded arms are in `recordings/reuse-*-20261214T180000Z/`. Show one with
+- Put the four recorded arms in `recordings/reuse-*-20261214T180000Z/` (they are not in git).
+  Show one with
   `make up` and `make show REC=recordings/<arm>`, then pick the **Recording** datasource and
-  set the time range to 18:00 to 18:30 UTC on 2026-12-14 (`recordings/README.md`).
+  set the time range to 18:00 to 18:30 UTC on 2026-12-14.
 - For a live run, use the `demo` preset and the weka `small` files (`docs/story.md`,
   "Reproduce it"). One interleaved arm takes 15 to 25 minutes, so start it before the talk
   and keep the recordings as the fallback.
@@ -42,19 +43,17 @@ those decisions cost until a dashboard shows them.
 - **Why did the disk arm finish first?** Not explained yet. Up to 83 requests waited as
   `deferred` instead of taking GPU blocks, and the GPU hit rate rose to 77 %. Deferring
   probably changes the order of admissions. Say that it is an open question.
-- **How big is the model?** Small, on purpose: Qwen3-0.6B on a 24 GB GPU from 2018, with the
-  cache limited to 2.3 contexts. The limit is chosen to match the reference setup (Qwen3-4B
+- **How big is the model?** Small, on purpose: Qwen3-0.6B on a 24 GB GPU, with the
+  cache limited to 2.3 contexts. The limit is chosen to match a larger setup (Qwen3-4B
   with a 40K context on a 24 GB GPU). The absolute latencies are not the point; the ratio
   between the arms is.
 
 ## What not to claim
 
-- The head-of-line wedge (`hol_wedge`) did not reproduce in three tries
-  (`recordings/attempts.tsv`). Do not show it as observed. The Queue dashboard's panels for
+- The head-of-line wedge (`hol_wedge`) did not reproduce in three tries.
+  Do not show it as observed. The Queue dashboard's panels for
   it are built and tested against synthetic series only.
 - The serial arm's latency is not comparable with the others: it spreads the requests over
   28 minutes instead of 8. Use it for the reuse number only.
 - The swe trace at an 8192-token context keeps almost all of its reuse (0.997), so it is not
   a low-reuse control at this size (`docs/verify.md`).
-- The README's "93 % offered, 9 % achieved" figure is from the reference setup (Qwen3-4B on
-  an RTX A5000). The run in `docs/story.md` measured 93 % offered and 40 % achieved.

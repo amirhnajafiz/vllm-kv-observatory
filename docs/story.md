@@ -6,14 +6,14 @@ was measured; nothing is estimated.
 
 ## The setup
 
-- **Engine:** vLLM v0.32.0, `Qwen/Qwen3-0.6B`, 8192-token context, one 24 GB Quadro RTX 6000.
+- **Engine:** vLLM v0.32.0, `Qwen/Qwen3-0.6B`, 8192-token context, one 24 GB NVIDIA GPU.
   The GPU KV cache is set to 1180 blocks, which is 18,880 tokens, or 2.3 full contexts (the
   `demo` preset).
 - **Workload:** the weka `small` file. It holds 150 requests from 5 recorded coding-agent
   sessions. Each request resends its session's history, so 93 % of all prompt tokens repeat a
   prefix that an earlier request already sent.
-- **Method:** the same 150 requests were replayed against four engines, one on each GPU of the
-  same host, each with its own Prometheus. Only one thing differs between the engines.
+- **Method:** the same 150 requests were replayed against four engines, each on a GPU of its own
+  with its own Prometheus. Only one thing differs between the engines.
 
 | Arm | What differs |
 | --- | --- |
@@ -176,14 +176,13 @@ Then one arm at a time on a single GPU:
 | Arm | Engine | Replay |
 | --- | --- | --- |
 | Baseline | `make engine PROFILE=gpu` | `make replay FILE=workloads/built/weka-s5-l8192-t32.trace.jsonl` |
-| DRAM tier | `make engine PROFILE=offload CPU_BYTES=17179869184` | the same file |
+| DRAM tier | `make engine PROFILE=offload CPU_BYTES=17179869184 SHM_SIZE=18g` | the same file |
 | Disk tier | `make engine PROFILE=offload CPU_BYTES=1073741824` | the same file |
 | Serial order | `make engine PROFILE=gpu` | `make replay FILE=workloads/built/weka-s5-l8192-t32-serial.trace.jsonl` |
 
 Set `KV_LOAD_FAILURE_POLICY=recompute` in `.env` for the two tier arms. Run `make down`
 between arms. Each interleaved arm takes 15 to 25 minutes on this GPU, and the serial arm 28.
 
-The measured run used four GPUs of one host at the same time, with one Prometheus for each
-arm, and vLLM installed from pip in place of the compose image (`docs/verify.md` explains
-why). Its Prometheus data is kept as four recordings; `recordings/README.md` says how to
-show them.
+The measured run ran the four arms at the same time on four GPUs, with vLLM installed from pip
+in place of the compose image (`docs/verify.md`). Its Prometheus data is not part of the git
+repository; the README says how to show a recording of your own.

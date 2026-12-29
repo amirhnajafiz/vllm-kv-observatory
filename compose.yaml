@@ -99,7 +99,7 @@ services:
     environment:
       MODEL: ${MODEL:-Qwen/Qwen3-4B-Instruct-2507}
       KV_BYTES_PER_TOKEN: ${KV_BYTES_PER_TOKEN:-147456}
-      PRESET: ${PRESET:-a5000}
+      PRESET: ${PRESET:-reference}
       HF_TOKEN: ${HF_TOKEN:-}
       TARGET: ${TARGET:-http://vllm:8000}
     volumes:

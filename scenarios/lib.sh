@@ -108,7 +108,7 @@ snapshot() {  # snapshot: Prometheus's TSDB into recordings/<run id>
   log "recorded recordings/$RUN_ID"
 }
 
-record_attempt() {  # record_attempt <result>: one line a try, kept in git
+record_attempt() {  # record_attempt <result>: one line a try, kept locally
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$SCENARIO" "${PRESET:-}" "$1" "recordings/$RUN_ID" \
     >> recordings/attempts.tsv
 }

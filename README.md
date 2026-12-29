@@ -1,125 +1,247 @@
+<div align="center">
+
 # vLLM KV-cache Observatory
 
-Grafana dashboards for the decisions vLLM's KV cache makes, public agent workloads to replay
-against it, and one command per known KV-cache problem.
+**See what your vLLM KV cache is deciding, and what those decisions cost.**
 
-vLLM's KV cache decides what to keep on the GPU, what to restore from a slower tier, and who
-is served next. The usual serving dashboards (latency, throughput, queue length, cache use)
-do not show those decisions, and on agent workloads they cost a lot. On a trace of Claude
-Code sessions, 93 % of prompt tokens repeat a prefix an earlier request sent, but a stock
-engine on one 24 GB GPU serves 9 % of them from its cache.
+Grafana dashboards, alerts, replayable agent workloads and one-command problem scenarios.
 
-Measured on vLLM v0.32.0 with `Qwen/Qwen3-4B-Instruct-2507` on one RTX A5000. Other versions
-are unverified.
+[![CI](https://github.com/amirhnajafiz/vllm-kv-observatory/actions/workflows/ci.yml/badge.svg)](https://github.com/amirhnajafiz/vllm-kv-observatory/actions/workflows/ci.yml)
+![vLLM](https://img.shields.io/badge/vLLM-v0.32.0-6f42c1)
+![Grafana](https://img.shields.io/badge/Grafana-12.2-f46800)
+![Prometheus](https://img.shields.io/badge/Prometheus-3.5-e6522c)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
+
+[Quick start](#quick-start) · [Dashboards](#dashboards) · [Run the lab](#run-the-lab) · [Case study](docs/story.md) · [Panel guide](docs/dashboards.md)
 
 ![The overview dashboard on a baseline run](docs/screenshots/overview-baseline.png)
 
-A smaller run that anyone can repeat is written up in `docs/story.md`. Four engines replayed
-the same 150 agent requests. The baseline computed 678K prompt tokens. With a DRAM tier under
-the GPU, or with the sessions sent in another order, the engine computed 77K. The dashboards
-show which of the four is which, and why.
+</div>
 
-## The problems
+## Why
 
-| Id | Problem | Scenario |
-| --- | --- | --- |
-| P1 | Head-of-line wedge: the scheduler's waiting scan stops at a request whose KV load does not fit, while a request behind it holds the blocks | `hol_wedge` |
-| P2 | Arrival order evicts the cache it needs: each admission evicts the history of the sessions behind it | `order_thrash`, contrast `order_ok` |
-| P3 | Everything found is restored, at any price: a disk hit is restored even when the GPU would compute it sooner | `slow_restore` |
-| P4 | A wait has no price and no end: deferred requests poll every step, fs lookups queue behind stores | `slow_restore` |
-| P5 | A landed promotion is evicted before it is used | `lost_promotion` |
-| P6 | Blind re-store: blocks already on disk are written again, and the fs tier never evicts | `restore_churn` |
-| P7 | Preemption bursts when many sessions decode on full contexts | dashboard 2 |
+vLLM's KV cache decides what stays on the GPU, what is restored from a slower tier, and who is
+served next. The usual serving dashboards (latency, throughput, queue length, cache use) do not
+show those decisions. On agent workloads, where every turn resends the session's history, they
+can cost a lot.
 
-`low_reuse` is the control: a workload with little to reuse, where the engine is not at fault.
+In a replay of 150 recorded coding-agent requests, 93 % of prompt tokens repeated a prefix that
+an earlier request had sent:
 
-## What is here
+| Setup | Served from cache | Prompt tokens computed | Prefill time, p50 |
+| --- | ---: | ---: | ---: |
+| GPU prefix cache only | 40 % | 678K | 3.68 s |
+| Plus a DRAM tier | **93 %** | **77K** | **0.21 s** |
+| GPU cache only, sessions in serial order | **93 %** | **78K** | **0.17 s** |
 
-| Part | Where |
-| --- | --- |
-| Importable dashboards (overview, queue and head-of-line, tiers) | `dist/dashboards/` after `make export`; sources in `grafana/dashboards.py` |
-| Lab dashboard (the workload) | `grafana/dashboards/kvobs-4-workload.json` |
-| The stack: vLLM, Prometheus, Grafana, exporters | `compose.yaml`, `vllm/serve.sh`, `prometheus/` |
-| Workloads: fetch, build, attributes, replay | `workloads/` |
-| Exporters: workload, tier, KV events (optional) | `exporters/` |
-| Alerts and their test | `prometheus/rules/alerts.yml`, `prometheus/rules/tests.yml` |
-| Problem scenarios | `scenarios/`, `make scenario-<name>` |
-| The case study: one problem from the first red number to a fix | `docs/story.md` |
-| How to read every panel, with screenshots | `docs/dashboards.md` |
-| The talk: what to show and say, step by step | `docs/talk.md` |
-| What is verified and what is still open | `docs/verify.md` |
-| Recorded runs and how to show them | `recordings/README.md` |
+Same requests, same model. The [case study](docs/story.md) shows how the dashboards tell these
+apart, including a disk-tier setup that looked fastest while delivering about 1 % of what it
+read.
 
-## Use the dashboards on your own vLLM
+> Measured with vLLM v0.32.0 and `Qwen/Qwen3-0.6B`, an 8192-token context and a GPU KV cache
+> limited to 2.3 contexts. Absolute numbers depend on your hardware. Other vLLM versions are
+> unverified.
 
-1. `make export` (or take the files from a release).
-2. In Grafana: Dashboards, New, Import, upload `dist/dashboards/kvobs-1-overview.json`, and
-   pick the Prometheus that scrapes your vLLM's `/metrics`. Repeat for `kvobs-2` and `kvobs-3`.
+## Quick start
 
-Only `vllm:` series are used. Without offloading, the tier panels show "No data" and their
-descriptions say what enables them. The "Reuse offered against achieved" panel shows the
-achieved lines on any deployment. The offered line needs this repository's workload exporter.
-
-## Run the lab (Linux host, one NVIDIA GPU)
+Add the dashboards to the Grafana that already watches your vLLM. No exporter or agent is needed.
 
 ```bash
-cp .env.example .env              # pick the a5000 or the demo preset
-make up                           # Prometheus :9090, Grafana :3000 (admin/admin)
-make engine PROFILE=gpu           # or PROFILE=offload for the DRAM and disk tiers
-make metrics                      # first run: saves /metrics and diffs the names (docs/verify.md)
+git clone https://github.com/amirhnajafiz/vllm-kv-observatory.git
+cd vllm-kv-observatory
+make export                       # writes dist/dashboards/
+```
 
-uv sync --extra workloads         # tokenizers, pyarrow, huggingface_hub for fetch and build
-make fetch                        # weka, swe and exg into workloads/raw (weka is 1.5 GB)
+In Grafana, open **Dashboards → New → Import**, upload
+`dist/dashboards/kvobs-1-overview.json`, and pick the Prometheus that scrapes your vLLM
+`/metrics`. Repeat for `kvobs-2` and `kvobs-3`.
+
+The panels query `vllm:` series. Tier panels show "No data" without KV offloading, and each
+panel description says what enables it. The "offered reuse" line needs the
+[workload exporter](exporters/workload_exporter.py), which only runs alongside a replay.
+
+## Dashboards
+
+| Dashboard | Question it answers |
+| --- | --- |
+| **1. Overview** | Is the cache doing its job for this workload? |
+| **2. Queue and head-of-line** | Why are requests waiting, and is the engine stuck or only busy? |
+| **3. Tiers** | Are the tiers below the GPU worth using? |
+| **4. Workload** (lab only) | What did the client send, and how much of it was reusable? |
+
+Each row asks one question, one colour has one meaning everywhere, and every panel describes
+what a bad shape looks like. See the [panel guide](docs/dashboards.md).
+
+### Alerts
+
+| Alert | Fires when |
+| --- | --- |
+| `KvHeadOfLineWedge` | Requests wait and no token is produced |
+| `KvLoadsStranded` | Finished KV loads wait while nothing runs |
+| `KvReuseWasted` | The workload offers far more prefix reuse than the cache serves |
+| `KvRestoreSlowerThanRecompute` | A tier restores KV slower than the GPU could compute it |
+| `KvPromotionsFailing` | Promotions from a tier find no DRAM room |
+| `KvWriteAmplification` | Tiers write much more KV than was newly computed |
+
+Rules are in [prometheus/rules/](prometheus/rules/), with `promtool` tests.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    T[Public agent traces] -->|fetch, build| R[Replay client]
+    R -->|requests| V[vLLM]
+    V <--> D[(DRAM and disk tiers)]
+    V -->|/metrics| P[Prometheus]
+    R -->|offered reuse| P
+    E[Tier, node and DCGM exporters] --> P
+    P --> G[Grafana dashboards]
+    P --> A[Alert rules]
+```
+
+## Run the lab
+
+The lab runs the whole stack on one machine and reproduces known KV-cache problems.
+
+### Requirements
+
+- Linux with an NVIDIA GPU
+- Docker with Compose and the NVIDIA Container Toolkit
+- `make` and [uv](https://docs.astral.sh/uv/)
+
+### Configure
+
+```bash
+cp .env.example .env
+```
+
+| Preset | Model | Context | Use it for |
+| --- | --- | ---: | --- |
+| `reference` (default) | `Qwen/Qwen3-4B-Instruct-2507` | 40960 | A GPU with 24 GB or more |
+| `demo` | `Qwen/Qwen3-0.6B` | 8192 | A smaller cache, scenarios in minutes |
+
+Settings you may want to change in `.env`:
+
+| Variable | Meaning |
+| --- | --- |
+| `MODEL`, `MAX_LEN` | Model and context length |
+| `GPU_BLOCKS` | GPU KV cache size; `auto` or a block count |
+| `CPU_BYTES`, `SHM_SIZE` | DRAM tier size, and container shared memory (at least 2 GiB more) |
+| `KV_BYTES_PER_TOKEN` | Depends on the model; used for the break-even rate |
+| `DISK_DIR` | Disk tier directory. **Scenarios delete its contents**, so give it its own directory |
+| `TIER_DEVICE` | Block device under `DISK_DIR`, needed only by `slow_restore` |
+| `HF_TOKEN`, `HF_CACHE` | Hugging Face access and model cache |
+
+> [!WARNING]
+> The stack is for a trusted lab network. It publishes its ports on all interfaces, Grafana
+> starts with `admin`/`admin`, and the Prometheus admin API is enabled. Change the password and
+> restrict access before running it on a shared or public host.
+
+### Start and replay
+
+```bash
+make up                           # Grafana :3000, Prometheus :9090
+make engine PROFILE=gpu           # or PROFILE=offload for the DRAM and disk tiers
+
+uv sync --extra workloads
+make fetch                        # downloads public traces (the largest is 1.5 GB)
 make build SIZE=small MAX_LEN=8192
 make attributes
 make replay FILE=workloads/built/weka-s5-l8192-t32.trace.jsonl SIZE=small
+
+make down                         # stop everything
 ```
 
-Scenarios start their own engine and clean up afterwards. Run one at a time:
+Run `make help` to list every target.
+
+### Problem scenarios
+
+Each scenario starts its own engine, replays a workload, snapshots Prometheus into
+`recordings/` and cleans up. Run one at a time.
 
 ```bash
-make scenario-order_thrash        # P2: offered reuse far above achieved
-make scenario-order_ok            # the same calls, sessions one after another
-make scenario-low_reuse           # the control
-make scenario-hol_wedge           # P1: a full queue and an idle engine
-make scenario-slow_restore        # P3/P4: needs TIER_DEVICE and root for the throttle
-make scenario-lost_promotion      # P5
-make scenario-restore_churn       # P6
-make show REC=recordings/<run>    # replay a recorded run with the engine off
+export PYTHON="uv run python"     # lets scenarios build missing workloads
+make scenario-order_thrash
 ```
 
-The fixed arm for P1: `vllm/patches/0001-skip-unfit-loads.patch` makes the scheduler skip a
-request whose load does not fit instead of ending its scan.
-`docker compose --profile vanilla --profile fixed up -d` serves the unpatched engine on 8000
-and the patched one on 8001. Dashboard 2 shows both, by job.
+| Id | Problem | Scenario |
+| --- | --- | --- |
+| P1 | **Head-of-line wedge:** the scheduler stops its waiting scan at a request whose KV load does not fit, while a request behind it holds the blocks | `hol_wedge` |
+| P2 | **Arrival-order thrash:** each admission evicts the history of the sessions behind it | `order_thrash`, contrast `order_ok` |
+| P3 | **Restore at any price:** a disk hit is restored even when computing it would be faster | `slow_restore` |
+| P4 | **Unbounded waits:** deferred requests poll every step, and lookups queue behind stores | `slow_restore` |
+| P5 | **Lost promotion:** a promotion is evicted before it is used | `lost_promotion` |
+| P6 | **Blind re-store:** blocks already on disk are written again, and the disk tier never evicts | `restore_churn` |
+| P7 | **Preemption bursts:** many sessions decode on full contexts at once | watch dashboard 2 |
+| — | **Control:** a workload with little to reuse, where the engine is not at fault | `low_reuse` |
 
-## Develop
+Reproduction depends on hardware and timing. In particular, the P1 wedge has
+[not reproduced yet](docs/verify.md).
+
+### Compare with a patched scheduler
+
+[One small patch](vllm/patches/0001-skip-unfit-loads.patch) makes the scheduler skip a request
+whose load does not fit instead of ending its scan. Run the stock and patched engines side by
+side, on ports 8000 and 8001:
+
+```bash
+docker compose --profile vanilla --profile fixed up -d
+```
+
+Each engine asks for one GPU and, by default, 90 % of its memory. Compose may give both the same
+device, so pin them to different GPUs or lower `GPU_MEMORY_UTILIZATION`.
+
+### Recorded runs
+
+Each scenario also appends its result to `recordings/attempts.tsv`. The `recordings/` directory
+is local and ignored by git. To show a recorded run with the engine off:
+
+```bash
+make up
+make show REC=recordings/<run>
+```
+
+Then pick the **Recording** datasource in the dashboard's Prometheus variable and set the time
+range to the run.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [grafana/](grafana/) | Dashboard generator, generated JSON, export and import test |
+| [prometheus/](prometheus/) | Scrape config, recording rules, alerts and their tests |
+| [exporters/](exporters/) | Workload, tier and KV events (optional) exporters |
+| [workloads/](workloads/) | Fetch, build, describe and replay traces |
+| [scenarios/](scenarios/) | One script for each problem |
+| [vllm/](vllm/) | Engine launch script and the scheduler patch |
+| [docs/](docs/) | [Case study](docs/story.md) · [panel guide](docs/dashboards.md) · [talk run sheet](docs/talk.md) · [verification status](docs/verify.md) |
+
+## Development
 
 ```bash
 uv sync --group dev
-make test      # pytest, dashboards match their generator, promtool test rules
+make test          # pytest, dashboard drift check, promtool rule tests
 make lint
-make import-test   # imports dist/ into the running Grafana
+make dashboards    # regenerate after editing grafana/dashboards.py
+make import-test   # import dist/ into the running Grafana
 ```
 
-Edit dashboards in `grafana/dashboards.py`, then run `make dashboards`. Changes saved from
-Grafana's UI are overwritten.
+Dashboards are generated from [grafana/dashboards.py](grafana/dashboards.py), so every query
+carries the same variable filters. Edit the generator, not the JSON or the Grafana UI.
+[Tests](tests/test_dashboards.py) check that the importable dashboards use only `vllm:` series
+outside their Lab rows, name no fixed datasource and reference known metrics.
 
-## Design notes
+## Contributing
 
-- The dashboards are generated by `grafana/dashboards.py`. That way every query carries the
-  same variable filters. `tests/test_dashboards.py` checks the rules the importable
-  dashboards keep: `vllm:` series only outside the Lab rows, no fixed datasource, every
-  query filtered, every metric name known.
-- `kvobs_session_distinct_tokens` uses the label `stat` (`p50`, `max`), not `quantile`.
-  Prometheus reserves `quantile` for summaries.
-- Dashboard 4 gets the built file's attributes from a gauge, `kvobs_workload_attribute`,
-  published by the workload exporter. Only the after-run "TTFT against arrival" panel uses
-  Infinity. It reads `results/latest.requests.json`, written by `workloads/results.py` and
-  served by the `files` service.
-- `build.py` names the three agent workloads `weka`, `swe` and `exg` (also `d17`, `d16`,
-  `d18`). `--serial` sends the sessions one after another, for `order_ok`.
-- The KV events collector writes hourly gzipped JSON lines under `recordings/events/`.
-- `kvobs_kv_bytes_per_token` is published by the tier exporter as well, from
-  `KV_BYTES_PER_TOKEN`. The break-even rules then work while no replay runs. The rules take
-  `max()` over the two sources.
+Issues and pull requests are welcome, especially results from other GPUs, models and vLLM
+versions. Please run `make test` and `make lint` first.
+
+## Credits
+
+The workloads are built from public traces. Their sources and licences are listed in
+[workloads/sources.json](workloads/sources.json).
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). The public traces keep their own licences.

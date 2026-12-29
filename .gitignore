@@ -9,8 +9,7 @@ workloads/built/
 results/*
 !results/.gitkeep
 dist/
-recordings/*/
-recordings/attempts.log.tmp
+recordings/
 
 # Private notes
 PLAN.md
