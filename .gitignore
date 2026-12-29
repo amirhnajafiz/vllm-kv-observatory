@@ -6,8 +6,7 @@ __pycache__/
 .ruff_cache/
 workloads/raw/
 workloads/built/
-results/*
-!results/.gitkeep
+results/
 dist/
 recordings/
 
