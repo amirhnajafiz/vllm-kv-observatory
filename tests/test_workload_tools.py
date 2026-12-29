@@ -4,7 +4,6 @@ import json
 
 import build
 import hol_prompts
-
 import results
 
 
